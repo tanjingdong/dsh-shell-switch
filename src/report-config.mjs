@@ -23,6 +23,7 @@ export const TEMPLATE_SAMPLE = {
   port: 3080,
   target: 'web',
   time: '2026-11-07T00:00:00.000Z',
+  IP_addresses: '192.168.0.2,10.0.0.2',
 }
 
 export function reportConfigFile(paths) {
@@ -32,7 +33,7 @@ export function reportConfigFile(paths) {
 /** Replace only the known placeholders; anything else stays literal. */
 export function renderTemplate(template, values = {}) {
   let text = String(template ?? '')
-  for (const key of ['url', 'token', 'port', 'target', 'time']) {
+  for (const key of ['url', 'token', 'port', 'target', 'time', 'IP_addresses']) {
     const value = values[key]
     text = text.split(`{${key}}`).join(value === undefined || value === null ? '' : String(value))
   }

@@ -245,6 +245,7 @@ export async function startTarget(target, ctx, {
   readConfig = readReportConfig,
   switchShell = switchWithConsent,
   startWebImpl = startWeb,
+  report = runReport,
 } = {}) {
   const { paths, write, force, interactive } = ctx
   const state = await latestState(ctx)
@@ -293,9 +294,12 @@ export async function startTarget(target, ctx, {
   }, { interactive: interactive === true, confirm: askYesNo })
 
   if (switched?.switched) {
-    await runReport({
+    const IP_addresses = target === 'web'
+      ? (publishAddresses.length > 0 ? publishAddresses.join(',') : '127.0.0.1')
+      : ''
+    await report({
       paths,
-      info: { target, port: switched.port ?? preferredPort, url: startedUrl },
+      info: { target, port: switched.port ?? preferredPort, url: startedUrl, IP_addresses },
       deps: { log: write, config: runtimeConfig },
     })
   } else {
@@ -404,11 +408,21 @@ export async function dispatch(choice, ctx) {
 
 /**
  * 菜单循环：反复提示并分发，直到 exit 或某个动作以非零码结束。
+ * 每次提示前先输出当前状态；状态读取失败只提示原因，不阻断菜单。
  * 单个动作抛出的 LauncherError（如无 DISPLAY、源码模式不支持 GUI）只打印
  * 中文原因并回到菜单；菜单应该能继续处理其它动作，而不是整个退出。
  */
-export async function runMenu(ctx, { prompt = promptChoice, route = dispatch } = {}) {
+export async function runMenu(ctx, {
+  prompt = promptChoice, route = dispatch, readStatus = status,
+} = {}) {
   for (;;) {
+    ctx.state = await latestState(ctx)
+    try {
+      const info = await readStatus({ paths: ctx.paths, state: ctx.state })
+      ctx.write(statusLine(info))
+    } catch (error) {
+      ctx.write(`读取当前状态失败：${error?.message ?? error}`)
+    }
     const choice = await prompt()
     if (choice === 'exit') return 0
     // 同一会话里前面的动作可能已改写状态，每次分发前都重读，避免用旧快照。

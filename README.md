@@ -1,8 +1,10 @@
 # dsh-shell-switch
 
+> 当前版本：**V1.2.0** · 支持 Windows 10/11 与 Linux（银河麒麟 V10）· [The Unlicense](LICENSE)
+
 DSH 的桌面客户端和网页端，是运行在同一个服务上的两套不同的壳。本项目让你可以方便地在两者之间切换，并且**共享同一套 profile 与资源**——于是你可以随时在桌面上干完活、切到浏览器里继续（进而实现远程操控）。
 
-仓库：<https://github.com/tanjingdong/dsh-shell-switch> · 支持 Windows 10/11 与 Linux（银河麒麟 V10）· [The Unlicense](LICENSE)（公有领域）
+仓库：<https://github.com/tanjingdong/dsh-shell-switch>
 
 ## 它解决什么问题
 
@@ -137,17 +139,24 @@ sh setup/install.sh
 ~/.dsh/launcher/dsh-start.sh
 ```
 
-无参数默认进入 8 项菜单：
+无参数默认进入 8 项菜单。**每次显示菜单前都会先显示当前状态**（外壳、PID、端口与带 token 的地址；没有外壳运行时显示「没有外壳在运行」），执行动作后自动回到菜单并刷新状态；状态读取失败只提示原因，不会退出菜单：
 
 ```
-1) 启动 GUI
-2) 启动 WEB 服务
-3) 查看当前运行状态
-4) 停止当前服务
-5) 重启当前服务
-6) 注册开机自启（WEB）
-7) 卸载开机自启（WEB）
-8) 退出
+当前：web（PID 12345）（端口 3080）
+地址：http://127.0.0.1:3080/?token=...
+
+DSH 外壳切换器
+
+  1) 启动 GUI
+  2) 启动 WEB 服务
+  3) 查看当前运行状态
+  4) 停止当前服务
+  5) 重启当前服务
+  6) 注册开机自启（WEB）
+  7) 卸载开机自启（WEB）
+  8) 退出
+
+选择 [1-8]：
 ```
 
 也可以在命令行直接执行 `client` / `web` / `status` / `stop` / `restart` / `autostart on|off` / `launcher generate`。
@@ -225,15 +234,32 @@ Linux 下把上面的 `dsh-switch` 换成启动器脚本，参数完全相同：
 | 弹窗 | 开 | 桌面弹窗显示地址 |
 | 发送到网络 | 关 | 自填 API 地址 + JSON 模板，`POST`、5 秒超时、不重试 |
 
-模板占位符：`{url}`（含 token 的完整地址）、`{token}`、`{port}`、`{target}`（`web` / `client`）、`{time}`（ISO）。未知的 `{...}` 原样保留，替换后必须仍是合法 JSON。
+默认 JSON 模板保持不变：
 
-切到桌面客户端时没有浏览器地址，`{url}` 与 `{token}` 为空串。
+```json
+{"text":"DSH 外壳已切换到 {target}：{url}"}
+```
+
+模板占位符：
+
+| 占位符 | 值 |
+|---|---|
+| `{url}` | 带 token 的完整地址 |
+| `{token}` | 仅 token |
+| `{port}` | 端口 |
+| `{target}` | `web` 或 `client` |
+| `{time}` | ISO 时间 |
+| `{IP_addresses}` | 监听的网卡地址列表（IPv4，多个用英文逗号分隔；仅回环或未选网卡时为 `127.0.0.1`，切到桌面客户端时为空串） |
+
+未知的 `{...}` 原样保留，替换后必须仍是合法 JSON。切到桌面客户端时没有浏览器地址，`{url}` 与 `{token}` 为空串。
 
 企业微信机器人示例：
 
 ```json
-{"msgtype":"text","text":{"content":"DSH 外壳已启动：{target}\n地址：{url}\n时间：{time}"}}
+{"msgtype":"text","text":{"content":"DSH 外壳已启动：{target}\n地址：{url}\n网卡：{IP_addresses}\n时间：{time}"}}
 ```
+
+「发送测试」会用示例地址（包括示例 IP 地址列表）渲染模板并真实发送一次。
 
 ### 网络发布
 
@@ -241,7 +267,8 @@ Linux 下把上面的 `dsh-switch` 换成启动器脚本，参数完全相同：
 - **之后尊重配置**：配置已存在（哪怕是显式的空列表）就不再自动添加，用户可在 Web 配置页收窄或清空；
 - **本机网卡**：页面现场探测本机 IPv4 网卡，勾选即发布（relay 把网页端口转发到这些地址）；
 - **手动添加地址**：给此刻没连上的网卡（VPN 断线等）预留；
-- **只绑定回环**：勾上后不启动 relay，只有 `127.0.0.1` 能访问。
+- **只绑定回环**：勾上后不启动 relay，只有 `127.0.0.1` 能访问；
+- `{IP_addresses}` 上报的正是这次 Web 实际发布的网卡地址列表；没有发布网卡时为 `127.0.0.1`。
 
 DSH 不允许监听 `0.0.0.0`，配置页也不接受：DSH 始终只绑定 `127.0.0.1`，由 relay 把端口发布到配置的每个地址。
 
@@ -298,11 +325,13 @@ $cli = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\app.asar\dsh\node_
 ## 开发
 
 ```powershell
-npm test        # 286 项单元测试，node --test
+npm test        # node --test；CI 在 windows-latest 的 Node 20 / 22 / 24 上运行
 ```
 
 结构：`index.mjs`（插件宿主半侧：路由、上报接线）、`client.js`（浏览器半侧：侧栏面板 + 配置页）、
 `src/`（launcher、relay、进程、配置、上报等纯 Node 模块）、`setup/`（环境切换与安装）、`tests/`。
+
+版本变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 许可证
 

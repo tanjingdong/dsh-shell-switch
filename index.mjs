@@ -7,7 +7,7 @@ import { detectCurrent } from './src/launcher.mjs'
 import { profileHealth } from './src/health.mjs'
 import { resolvePaths } from './src/paths.mjs'
 import { buildWebhookBody, sendWebhook } from './src/report.mjs'
-import { readReportConfig, reportConfigFile } from './src/report-config.mjs'
+import { TEMPLATE_SAMPLE, readReportConfig, reportConfigFile } from './src/report-config.mjs'
 import { createDesktopShortcut, shortcutSpec } from './src/shortcut.mjs'
 import { createHandoffRoutes } from './routes.mjs'
 
@@ -175,6 +175,7 @@ export function apply(ctx) {
         port: 3080,
         target: 'web',
         time: new Date().toISOString(),
+        IP_addresses: TEMPLATE_SAMPLE.IP_addresses,
       })
       return await sendWebhook({ url: config.webhook.url, body })
     },

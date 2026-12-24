@@ -1,6 +1,6 @@
 {
   "name": "dsh-shell-switch",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Switch the DeepSeek Harness between its desktop client and the browser Web GUI over one shared profile, and report each switch where you want it.",
   "private": false,
   "type": "module",

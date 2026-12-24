@@ -1,7 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { createLauncherSpawner, createMount, mountRoutes, readActivity, resolveNodeBinary, shortcutSpec } from '../index.mjs'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import {
+  apply, createLauncherSpawner, createMount, mountRoutes, readActivity, resolveNodeBinary, shortcutSpec,
+} from '../index.mjs'
 
 test('readActivity counts running agents, jobs and waiting approvals', () => {
   const registry = {
@@ -69,6 +74,68 @@ test('the desktop shortcut points at the menu wrapper that waits for a key', () 
 
 test('mountRoutes reports when the host has no web server', () => {
   assert.equal(mountRoutes({}, { handle: () => ({}) }), false)
+})
+
+test('发送测试用示例网卡地址渲染 {IP_addresses}', async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-plugin-report-'))
+  const previousHome = process.env.DSH_HOME
+  const previousFetch = globalThis.fetch
+  const handlers = new Map()
+  const requests = []
+  process.env.DSH_HOME = home
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url: String(url), init })
+    return { ok: true, status: 204 }
+  }
+  try {
+    await fs.mkdir(path.join(home, 'launcher'), { recursive: true })
+    await fs.writeFile(path.join(home, 'launcher', 'report-config.json'), JSON.stringify({
+      report: { browser: false, clipboard: false, dialog: false, webhook: true },
+      webhook: {
+        url: 'http://example.test/hook',
+        template: '{"ips":"{IP_addresses}","target":"{target}"}',
+      },
+    }))
+    apply({
+      webServer: {
+        register: (options) => {
+          handlers.set(options.path, options.handler)
+          return () => {}
+        },
+      },
+      effect: (fn) => { fn(); return () => {} },
+    })
+    const handler = handlers.get('/dsh-switch/report-test')
+    assert.ok(handler, 'missing report-test route')
+    const response = await new Promise((resolve) => {
+      const req = new EventEmitter()
+      req.method = 'POST'
+      req.url = '/dsh-switch/report-test'
+      req.headers = { host: '127.0.0.1:3080' }
+      req.socket = { remoteAddress: '127.0.0.1' }
+      const res = {
+        statusCode: 0,
+        setHeader: () => {},
+        end: (body) => resolve({ status: res.statusCode, body }),
+      }
+      handler(req, res)
+      req.emit('data', '{}')
+      req.emit('end')
+    })
+    assert.equal(response.status, 200)
+    assert.equal(JSON.parse(response.body).ok, true)
+    assert.equal(requests.length, 1)
+    assert.equal(requests[0].url, 'http://example.test/hook')
+    assert.deepEqual(
+      JSON.parse(requests[0].init.body),
+      { ips: '192.168.0.2,10.0.0.2', target: 'web' },
+    )
+  } finally {
+    if (previousHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previousHome
+    globalThis.fetch = previousFetch
+    await fs.rm(home, { recursive: true, force: true })
+  }
 })
 
 test('the launcher spawner logs a spawn failure instead of losing it', () => {

@@ -83,6 +83,16 @@ test('a client switch renders empty url and token, never undefined', () => {
   assert.deepEqual(JSON.parse(body), { text: 'DSH 已切换到 client：' })
 })
 
+test('the webhook body renders {IP_addresses} from the switch info', () => {
+  const config = normalizeReportConfig({
+    webhook: { url: 'http://example.test/hook', template: '{"ips":"{IP_addresses}","target":"{target}"}' },
+  })
+  assert.deepEqual(
+    JSON.parse(buildWebhookBody(config, { target: 'web', IP_addresses: '192.168.0.2,10.0.0.2' })),
+    { ips: '192.168.0.2,10.0.0.2', target: 'web' },
+  )
+})
+
 test('a template that is not JSON after rendering is refused', () => {
   const bad = normalizeReportConfig({ webhook: { url: 'http://x', template: '{oops' } })
   assert.throws(() => buildWebhookBody(bad, info), (error) => error.code === 'bad-template')

@@ -1,7 +1,7 @@
 import { LauncherError } from './errors.mjs'
 import { renderTemplate } from './report-config.mjs'
 
-const VALUE_KEYS = ['url', 'token', 'port', 'target', 'time']
+const VALUE_KEYS = ['url', 'token', 'port', 'target', 'time', 'IP_addresses']
 
 /** Render the template with the switch facts; result must be valid JSON. */
 export function buildWebhookBody(config, info = {}) {

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
-  DEFAULT_REPORT_CONFIG, collectPublishableAddresses, loadStartReportConfig,
+  DEFAULT_REPORT_CONFIG, TEMPLATE_SAMPLE, collectPublishableAddresses, loadStartReportConfig,
   normalizeReportConfig, readReportConfig, renderTemplate, validateReportConfig,
   writeReportConfig,
 } from '../src/report-config.mjs'
@@ -76,6 +76,27 @@ test('renderTemplate replaces only the known placeholders', () => {
     '{"u":"http://h/?token=t","x":"{nope}"}',
   )
   assert.equal(renderTemplate('{"u":"{url}"}', {}), '{"u":""}')
+})
+
+test('renderTemplate replaces {IP_addresses} with the comma-separated IP list', () => {
+  assert.equal(
+    renderTemplate('{"ips":"{IP_addresses}","x":"{nope}"}', { IP_addresses: '192.168.0.2,10.0.0.2' }),
+    '{"ips":"192.168.0.2,10.0.0.2","x":"{nope}"}',
+  )
+})
+
+test('the default message template stays unchanged', () => {
+  assert.equal(
+    DEFAULT_REPORT_CONFIG.webhook.template,
+    '{"text":"DSH 外壳已切换到 {target}：{url}"}',
+  )
+})
+
+test('the template sample renders {IP_addresses} as a JSON string', () => {
+  assert.equal(
+    renderTemplate('{"ips":"{IP_addresses}"}', TEMPLATE_SAMPLE),
+    '{"ips":"192.168.0.2,10.0.0.2"}',
+  )
 })
 
 test('collectPublishableAddresses 跳过内部网卡与 IPv6，去重并保持顺序', () => {

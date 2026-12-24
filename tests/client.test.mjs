@@ -132,6 +132,8 @@ test('the row config page renders the three channels and the webhook fields', ()
     assert.ok(words.some((word) => word.includes(expected)), `missing ${expected}: ${JSON.stringify(words)}`)
   }
   assert.ok(words.some((word) => word.includes('{url}')), 'placeholder help missing')
+  assert.ok(words.some((word) => word.includes('{IP_addresses}')), 'IP address placeholder help missing')
+  assert.ok(words.some((word) => word.includes('监听的网卡地址')), 'IP address placeholder label missing')
 })
 
 test('the row config page answers the summary view with a label', () => {

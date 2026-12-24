@@ -228,7 +228,7 @@ window.__ModuleLoader__.load({
               value: model.webhook.template,
               onChange: (e) => setWebhook("template", e.target.value),
             })),
-          h("p", { style: helpStyle }, "占位符：{url} 带 token 的完整地址 · {token} 仅 token · {port} 端口 · {target} web 或 client · {time} ISO 时间。未知的 {…} 原样保留，替换后必须仍是合法 JSON。"),
+          h("p", { style: helpStyle }, "占位符：{url} 带 token 的完整地址 · {token} 仅 token · {port} 端口 · {target} web 或 client · {time} ISO 时间 · {IP_addresses} 监听的网卡地址（多个用英文逗号分隔；仅回环为 127.0.0.1，桌面客户端为空）。未知的 {…} 原样保留，替换后必须仍是合法 JSON。"),
           h("p", { style: helpStyle }, "切到桌面客户端时没有浏览器地址，{url} 与 {token} 是空串；只想要通知就不必在模板里写它们。"),
           h("p", { style: helpStyle }, "{url} 与 {token} 等同于本次登录凭证，网络通道会把它交给该地址——只填你信任的接口。「发送测试」用示例地址真实发送一次。")),
 

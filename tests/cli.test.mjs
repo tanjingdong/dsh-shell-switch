@@ -317,6 +317,48 @@ test('非首次启动不再打印发布提示', async () => {
   assert.deepEqual(lines, [])
 })
 
+test('startTarget 把 Web 实际发布的网卡地址交给上报模板，逗号分隔', async () => {
+  const cases = [
+    {
+      target: 'web',
+      network: { addresses: ['10.0.0.2', '100.100.0.4'] },
+      want: '10.0.0.2,100.100.0.4',
+    },
+    { target: 'web', network: { loopbackOnly: true }, want: '127.0.0.1' },
+    { target: 'web', network: { addresses: [] }, want: '127.0.0.1' },
+    { target: 'client', network: { addresses: ['10.0.0.2'] }, want: '' },
+  ]
+  for (const { target, network, want } of cases) {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-cli-ipreport-'))
+    try {
+      const reports = []
+      const config = normalizeReportConfig({
+        report: { browser: false, clipboard: false, dialog: false, webhook: false },
+        network,
+      })
+      const code = await startTarget(target, {
+        paths: { launcherDir: path.join(dir, 'launcher'), stateFile: path.join(dir, 'state.json') },
+        write: () => {},
+        readState: async () => ({ port: 3080 }),
+      }, {
+        loadConfig: async () => ({ config, firstRun: false }),
+        readConfig: async () => config,
+        startWebImpl: async (args) => ({ pid: 42, port: args.port, url: 'http://127.0.0.1:3080/?token=t' }),
+        switchShell: async (seen, deps) => {
+          if (target === 'web') await deps.startWeb({ port: 3080 })
+          return { switched: true, target, port: 3080 }
+        },
+        report: async (args) => { reports.push(args); return null },
+      })
+      assert.equal(code, 0)
+      assert.equal(reports.length, 1, `${target} 应上报一次`)
+      assert.equal(reports[0].info.IP_addresses, want, `${target} ${JSON.stringify(network)}`)
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  }
+})
+
 test('firstRunNotice 在 loopbackOnly 时忽略残留地址', () => {
   assert.equal(
     firstRunNotice(normalizeReportConfig({ network: { addresses: ['10.0.0.2'], loopbackOnly: true } })),
@@ -327,8 +369,9 @@ test('firstRunNotice 在 loopbackOnly 时忽略残留地址', () => {
 test('menu 循环依次分发，直到 exit 结束', async () => {
   const choices = ['status', 'restart', 'exit']
   const calls = []
-  const ctx = {}
+  const ctx = { write: () => {} }
   const code = await runMenu(ctx, {
+    readStatus: async () => ({ current: null }),
     prompt: async () => choices.shift(),
     route: async (choice, seen) => { calls.push([choice, seen]); return 0 },
   })
@@ -338,7 +381,8 @@ test('menu 循环依次分发，直到 exit 结束', async () => {
 
 test('menu 在分发返回非零码时结束循环', async () => {
   const calls = []
-  const code = await runMenu({}, {
+  const code = await runMenu({ write: () => {} }, {
+    readStatus: async () => ({ current: null }),
     prompt: async () => 'stop',
     route: async (choice) => { calls.push(choice); return 1 },
   })
@@ -352,6 +396,7 @@ test('menu 动作抛出 LauncherError 时打印原因并继续循环', async () 
   const lines = []
   const ctx = { write: (message) => lines.push(message), readState: async () => ({}) }
   const code = await runMenu(ctx, {
+    readStatus: async () => ({ current: null }),
     prompt: async () => choices.shift(),
     route: async (choice) => {
       calls.push(choice)
@@ -363,8 +408,63 @@ test('menu 动作抛出 LauncherError 时打印原因并继续循环', async () 
   })
   assert.equal(code, 0)
   assert.deepEqual(calls, ['client', 'status'])
-  assert.equal(lines.length, 1)
-  assert.match(lines[0], /没有图形会话/)
+  assert.ok(lines.some((line) => /没有图形会话/.test(line)))
+})
+
+test('菜单每次提示前自动显示状态，动作后刷新为最新状态', async () => {
+  let state = { mode: null }
+  const lines = []
+  const linesAtPrompt = []
+  const choices = ['web', 'exit']
+  const code = await runMenu({
+    paths: { platform: 'linux', stateFile: '/unused/state.json' },
+    write: (message) => lines.push(message),
+    readState: async () => state,
+  }, {
+    readStatus: async ({ state: current }) => ({
+      current: current.mode, pid: current.pid, port: current.port, url: current.url,
+    }),
+    prompt: async () => {
+      linesAtPrompt.push([...lines])
+      return choices.shift()
+    },
+    route: async (choice) => {
+      if (choice === 'web') {
+        state = {
+          mode: 'web', pid: 222, port: 3080, url: 'http://127.0.0.1:3080/?token=fresh',
+        }
+      }
+      return 0
+    },
+  })
+  assert.equal(code, 0)
+  assert.equal(linesAtPrompt.length, 2)
+  assert.deepEqual(linesAtPrompt[0], ['当前：没有外壳在运行'])
+  assert.deepEqual(linesAtPrompt[1], [
+    '当前：没有外壳在运行',
+    '当前：web（PID 222）（端口 3080）\n地址：http://127.0.0.1:3080/?token=fresh',
+  ])
+})
+
+test('状态读取失败时仍继续菜单并允许分发动作', async () => {
+  const lines = []
+  const choices = ['web', 'exit']
+  const calls = []
+  const code = await runMenu({
+    paths: { platform: 'linux', stateFile: '/unused/state.json' },
+    write: (message) => lines.push(message),
+    readState: async () => null,
+  }, {
+    readStatus: async () => { throw new LauncherError('process-query-failed', '无法读取进程列表') },
+    prompt: async () => choices.shift(),
+    route: async (choice) => { calls.push(choice); return 0 },
+  })
+  assert.equal(code, 0)
+  assert.deepEqual(calls, ['web'])
+  assert.deepEqual(lines, [
+    '读取当前状态失败：无法读取进程列表',
+    '读取当前状态失败：无法读取进程列表',
+  ])
 })
 
 test('停止后清理状态里的旧端口、token 地址与进程号', async () => {
@@ -397,41 +497,44 @@ test('停止后清理状态里的旧端口、token 地址与进程号', async ()
 })
 
 test('菜单每次分发前重读状态，启动 WEB 后状态显示新端口与地址', async () => {
-  const oldState = { mode: null }
-  const newState = {
-    mode: 'web', pid: 222, port: 3097, url: 'http://127.0.0.1:3097/?token=fresh',
-  }
+  let state = { mode: null }
   let reads = 0
   const readState = async () => {
     reads += 1
-    return reads === 1 ? oldState : newState
+    return state
   }
   const choices = ['web', 'status', 'exit']
   const lines = []
   const seen = []
   const ctx = {
     paths: { platform: 'linux', stateFile: '/unused/state.json' },
-    state: oldState,
     readState,
     write: (message) => lines.push(message),
   }
   const code = await runMenu(ctx, {
+    readStatus: async ({ state: current }) => ({
+      current: current.mode, pid: current.pid, port: current.port, url: current.url,
+    }),
     prompt: async () => choices.shift(),
     route: async (choice, current) => {
-      seen.push([choice, current.state])
+      seen.push(choice)
       // 模拟 WEB 已启动并改写状态文件；状态显示必须基于重读后的快照。
+      if (choice === 'web') {
+        state = { mode: 'web', pid: 222, port: 3097, url: 'http://127.0.0.1:3097/?token=fresh' }
+      }
       if (choice === 'status') {
-        current.write(statusLine({ current: 'web', port: current.state.port, url: current.state.url }))
+        current.write(statusLine({ current: 'web', port: state.port, url: state.url }))
       }
       return 0
     },
   })
   assert.equal(code, 0)
-  assert.equal(reads, 2) // 两个分发动作各重读一次；exit 不分发、不重读
-  assert.deepEqual(seen, [['web', oldState], ['status', newState]])
-  assert.match(lines[0], /当前：web/)
-  assert.match(lines[0], /端口 3097/)
-  assert.match(lines[0], /token=fresh/)
+  assert.equal(reads, 5) // 每轮显示状态读一次 + 两个动作分发前各重读一次
+  assert.deepEqual(seen, ['web', 'status'])
+  assert.equal(lines[0], '当前：没有外壳在运行')
+  assert.equal(lines[1], '当前：web（PID 222）（端口 3097）\n地址：http://127.0.0.1:3097/?token=fresh')
+  assert.match(lines[2], /当前：web（端口 3097）/)
+  assert.equal(lines[3], lines[1])
 })
 
 test('autostart on 注册，dispatch 的 autostart-off 负责卸载', async () => {
