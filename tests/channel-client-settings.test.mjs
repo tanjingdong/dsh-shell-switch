@@ -1,0 +1,305 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import vm from 'node:vm'
+
+function loadBundle(globals = {}) {
+  const code = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  let entry = null
+  const window = { __ModuleLoader__: { load: (value) => { entry = value } } }
+  vm.runInNewContext(code, { window, ...globals })
+  return entry
+}
+function fakeReact() {
+  return {
+    createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
+    useState: (initial) => [initial, () => {}],
+    useEffect: () => {},
+  }
+}
+function expand(node) {
+  if (node === null || node === undefined || typeof node !== 'object') return node
+  if (Array.isArray(node)) return node.map(expand)
+  if (typeof node.type === 'function') return expand(node.type({ ...node.props }))
+  return { type: node.type, props: node.props, children: (node.children ?? []).map(expand) }
+}
+function texts(node, out = []) {
+  if (node === null || node === undefined) return out
+  if (typeof node === 'string') { out.push(node); return out }
+  if (Array.isArray(node)) { node.forEach((item) => texts(item, out)); return out }
+  if (typeof node !== 'object') return out
+  ;(node.children ?? []).forEach((child) => texts(child, out))
+  return out
+}
+
+test('插件配置页包含安全交互通道设置分区', () => {
+  const bundle = loadBundle({
+    fetch: async (url) => ({
+      ok: true,
+      json: async () => {
+        const href = String(url)
+        if (href.includes('/channel/config')) {
+          return { config: { whitelist: { enabled: true, entries: [] }, defaultTimeoutMs: 120000, autoOpen: true } }
+        }
+        if (href.includes('/channel/recent')) return { recent: [] }
+        return { report: {}, webhook: {}, network: {} }
+      },
+    }),
+  })
+  const module = bundle.factory((name) => {
+    assert.equal(name, 'react')
+    return fakeReact()
+  })
+  const entries = []
+  module.apply({
+    slots: {
+      register: (options, render) => { entries.push({ ...options, render }); return () => {} },
+      inject: (name, mount) => { mount(); return () => {} },
+    },
+  })
+  const row = entries.find((entry) => entry.name === 'plugins.row.config')
+  const words = texts(expand(row.render({ view: 'page' })))
+  for (const expected of ['安全交互通道', '仅允许白名单', '默认超时', '新请求自动弹出卡片', '最近请求', '调用方式', '保存通道设置']) {
+    assert.ok(words.some((word) => word.includes(expected)), `missing ${expected}: ${JSON.stringify(words)}`)
+  }
+})
+
+function statefulReact() {
+  const states = []
+  let cursor = 0
+  return {
+    reset: () => { cursor = 0 },
+    createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
+    useState: (initial) => {
+      const index = cursor++
+      if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial
+      return [states[index], (next) => {
+        states[index] = typeof next === 'function' ? next(states[index]) : next
+      }]
+    },
+    useEffect: () => {},
+    Fragment: 'Fragment',
+  }
+}
+
+function mountPage(globals = {}) {
+  const react = statefulReact()
+  const module = loadBundle(globals).factory((name) => {
+    assert.equal(name, 'react')
+    return react
+  })
+  const entries = []
+  module.apply({
+    slots: {
+      register: (options, render) => { entries.push({ ...options, render }); return () => {} },
+      inject: (name, mount) => { mount(); return () => {} },
+    },
+  })
+  const row = entries.find((entry) => entry.name === 'plugins.row.config')
+  return {
+    module,
+    render: () => {
+      react.reset()
+      return expand(row.render({ view: 'page' }))
+    },
+  }
+}
+
+function sampleConfig(overrides = {}) {
+  return {
+    whitelist: { enabled: true, entries: [] },
+    defaultTimeoutMs: 120000,
+    maxTimeoutMs: 600000,
+    maxPending: 8,
+    autoOpen: true,
+    audit: { enabled: true, maxEntries: 200, retentionDays: 7 },
+    ...overrides,
+  }
+}
+
+function createFetch({ config, recent = [], calls = [], save } = {}) {
+  return async (url, init = {}) => {
+    const href = String(url)
+    calls.push({ url: href, method: init.method || 'GET', body: init.body })
+    const reply = (payload, status = 200) => ({
+      ok: status >= 200 && status < 300,
+      status,
+      json: async () => payload,
+    })
+    if (href.includes('/channel/config')) {
+      if (init.method === 'POST') {
+        const body = JSON.parse(init.body)
+        return save ? save(body, reply) : reply({ config: body })
+      }
+      return reply({ config })
+    }
+    if (href.includes('/channel/recent')) return reply({ recent })
+    if (href.includes('/health')) return reply({ health: null })
+    if (href.includes('/interfaces')) return reply({ interfaces: [] })
+    return reply({ report: {}, webhook: {}, network: {} })
+  }
+}
+
+function findNode(node, predicate) {
+  if (node === null || node === undefined || typeof node !== 'object') return null
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const hit = findNode(item, predicate)
+      if (hit) return hit
+    }
+    return null
+  }
+  if (predicate(node)) return node
+  for (const child of node.children ?? []) {
+    const hit = findNode(child, predicate)
+    if (hit) return hit
+  }
+  return null
+}
+
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+test('安全交互通道读取配置与最近请求并保存完整配置', async () => {
+  const config = sampleConfig({
+    whitelist: {
+      enabled: true,
+      entries: [{
+        id: 'e1', name: '部署脚本', exe: '/usr/bin/deploy',
+        argsContains: '--safe', enabled: true, note: '已有',
+      }],
+    },
+  })
+  const recent = [{
+    id: 'r1', at: '2026-01-01T00:00:00.000Z', title: '发布', outcome: 'submitted',
+    fieldNames: ['env'],
+    caller: { user: 'alice', exe: '/usr/bin/deploy', commandLine: '/usr/bin/deploy --safe' },
+  }]
+  const calls = []
+  const page = mountPage({ fetch: createFetch({ config, recent, calls }) })
+  page.render()
+  await flush()
+  assert.ok(calls.some((call) => call.url === '/dsh-switch/channel/config' && call.method === 'GET'))
+  assert.ok(calls.some((call) => call.url === '/dsh-switch/channel/recent' && call.method === 'GET'))
+  const tree = page.render()
+  const nameInput = findNode(tree, (node) => node.type === 'input' && node.props.value === '部署脚本')
+  assert.ok(nameInput, 'existing whitelist entry must render')
+  const words = texts(tree)
+  for (const expected of ['发布', 'alice', '/usr/bin/deploy --safe', '字段：env']) {
+    assert.ok(words.some((word) => word.includes(expected)), `missing recent detail ${expected}: ${JSON.stringify(words)}`)
+  }
+  const save = findNode(tree, (node) => node.type === 'button' && texts(node).includes('保存通道设置'))
+  assert.ok(save, 'save channel settings button must render')
+  assert.equal(save.props.disabled, false)
+  save.props.onClick()
+  await flush()
+  const saved = calls.find((call) => call.url === '/dsh-switch/channel/config' && call.method === 'POST')
+  assert.ok(saved, 'save must POST channel config')
+  assert.deepEqual(JSON.parse(saved.body), config)
+  const afterSave = texts(page.render())
+  assert.ok(afterSave.some((word) => word.includes('已保存')), `save notice missing: ${JSON.stringify(afterSave)}`)
+})
+
+test('最近请求显示被拦截记录并可一键加入白名单', async () => {
+  const config = sampleConfig()
+  const recent = [{
+    id: 'r2', at: '2026-01-02T00:00:00.000Z', title: '部署', outcome: 'denied', blocked: true,
+    fieldNames: ['env', 'token'],
+    caller: { user: 'bob', exe: '/usr/bin/deploy', commandLine: '/usr/bin/deploy --prod' },
+  }]
+  const calls = []
+  const page = mountPage({ fetch: createFetch({ config, recent, calls }) })
+  page.render()
+  await flush()
+  const tree = page.render()
+  const words = texts(tree)
+  for (const expected of ['部署', '（被拦截）', '字段：env, token', 'bob', '/usr/bin/deploy --prod']) {
+    assert.ok(words.some((word) => word.includes(expected)), `missing ${expected}: ${JSON.stringify(words)}`)
+  }
+  const join = findNode(tree, (node) => node.type === 'button' && texts(node).includes('加入白名单'))
+  assert.ok(join, 'blocked recent entry must offer add-to-whitelist')
+  join.props.onClick()
+  const treeAfterJoin = page.render()
+  const values = []
+  const collectValues = (node) => {
+    if (node === null || node === undefined || typeof node !== 'object') return
+    if (Array.isArray(node)) { node.forEach(collectValues); return }
+    if (node.type === 'input' && node.props.value !== undefined) values.push(node.props.value)
+    ;(node.children ?? []).forEach(collectValues)
+  }
+  collectValues(treeAfterJoin)
+  for (const expected of ['部署', '/usr/bin/deploy', '/usr/bin/deploy --prod', '从最近请求添加']) {
+    assert.ok(values.includes(expected), `missing whitelist value ${expected}: ${JSON.stringify(values)}`)
+  }
+  const save = findNode(treeAfterJoin, (node) => node.type === 'button' && texts(node).includes('保存通道设置'))
+  save.props.onClick()
+  await flush()
+  const saved = calls.find((call) => call.url === '/dsh-switch/channel/config' && call.method === 'POST')
+  assert.ok(saved, 'save must POST channel config')
+  const body = JSON.parse(saved.body)
+  assert.equal(body.whitelist.entries.length, 1)
+  assert.equal(body.whitelist.entries[0].name, '部署')
+  assert.equal(body.whitelist.entries[0].exe, '/usr/bin/deploy')
+  assert.equal(body.whitelist.entries[0].argsContains, '/usr/bin/deploy --prod')
+  assert.equal(body.whitelist.entries[0].enabled, true)
+  assert.equal(body.whitelist.entries[0].note, '从最近请求添加')
+  assert.ok(body.whitelist.entries[0].id)
+  assert.equal(body.defaultTimeoutMs, 120000)
+  assert.equal(body.maxTimeoutMs, 600000)
+  assert.equal(body.maxPending, 8)
+  assert.deepEqual(body.audit, { enabled: true, maxEntries: 200, retentionDays: 7 })
+})
+
+test('安全交互通道设置支持英文文案', () => {
+  const config = sampleConfig()
+  const page = mountPage({
+    navigator: { language: 'en-US' },
+    fetch: createFetch({ config, recent: [] }),
+  })
+  const tree = page.render()
+  const words = texts(tree)
+  for (const expected of [
+    'Secure interaction channel', 'Only allow requests from whitelisted processes',
+    'Default timeout (ms)', 'Max pending requests', 'Auto-open card for new requests',
+    'Recent requests', 'How to call', 'Save channel settings', 'Add to whitelist',
+  ]) {
+    assert.ok(words.some((word) => word.includes(expected)), `missing English settings label ${expected}: ${JSON.stringify(words)}`)
+  }
+  const settings = findNode(tree, (node) => node.type === 'div'
+    && (node.children ?? []).some((child) => child?.type === 'p' && texts(child).includes('Secure interaction channel')))
+  assert.ok(settings, 'settings section must render')
+  const settingsWords = texts(settings)
+  assert.ok(
+    !settingsWords.some((word) => /[\u4e00-\u9fff]/.test(word)),
+    `English settings must not contain Chinese: ${JSON.stringify(settingsWords)}`,
+  )
+})
+
+test('通道设置保存失败时显示本地化通用错误而不回显服务端中文', async () => {
+  const config = sampleConfig()
+  const calls = []
+  const page = mountPage({
+    navigator: { language: 'en-US' },
+    fetch: createFetch({
+      config,
+      recent: [],
+      calls,
+      save: (_body, reply) => reply({ errors: ['路径必须是绝对路径'] }, 400),
+    }),
+  })
+  page.render()
+  await flush()
+  let tree = page.render()
+  const save = findNode(
+    tree, (node) => node.type === 'button' && texts(node).includes('Save channel settings'),
+  )
+  assert.ok(save)
+  save.props.onClick()
+  await flush()
+  tree = page.render()
+  const settings = findNode(tree, (node) => node.type === 'div'
+    && (node.children ?? []).some((child) => child?.type === 'p' && texts(child).includes('Secure interaction channel')))
+  assert.ok(settings)
+  const settingsWords = texts(settings)
+  assert.ok(settingsWords.some((word) => word.includes('Save failed (400)')), JSON.stringify(settingsWords))
+  assert.ok(!settingsWords.some((word) => word.includes('路径')), JSON.stringify(settingsWords))
+})

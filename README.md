@@ -1,6 +1,6 @@
 # dsh-shell-switch
 
-> 当前版本：**V1.2.0** · 支持 Windows 10/11 与 Linux（银河麒麟 V10）· [The Unlicense](LICENSE)
+> 当前版本：**V1.3.0** · 支持 Windows 10/11 与 Linux（银河麒麟 V10）· [The Unlicense](LICENSE)
 
 DSH 的桌面客户端和网页端，是运行在同一个服务上的两套不同的壳。本项目让你可以方便地在两者之间切换，并且**共享同一套 profile 与资源**——于是你可以随时在桌面上干完活、切到浏览器里继续（进而实现远程操控）。
 
@@ -273,6 +273,15 @@ Linux 下把上面的 `dsh-switch` 换成启动器脚本，参数完全相同：
 DSH 不允许监听 `0.0.0.0`，配置页也不接受：DSH 始终只绑定 `127.0.0.1`，由 relay 把端口发布到配置的每个地址。
 
 安全提示：该服务具备终端与文件能力，请只在可信网络发布；首次启动后请到 Web 配置页确认并收窄发布列表。
+
+## DSH 前后端安全交互通道
+
+本机进程可以通过 `dsh-ask` 向 DSH Web 前端请求输入，或向前端展示 token、图片（例如调用方自行生成的二维码位图）、进度等输出。输入值只返回发起请求的进程，不进入会话记录、工具结果或模型上下文。
+
+1. 在插件配置页打开“安全交互通道”，按需配置白名单（默认只允许白名单，初始列表为空；可关闭白名单允许本机进程）。
+2. 脚本调用：`dsh-ask --request request.json`。
+3. 请求格式示例：`{"type":"request","version":1,"title":"连接主机","fields":[{"name":"password","type":"secret","label":"密码","required":true}]}`；字段类型支持 `text` / `secret` / `number` / `select` / `boolean` / `textarea`。本地端点文件为 `~/.dsh/launcher/channel/endpoint.json`（Windows 在 `%USERPROFILE%\.dsh\launcher\channel\endpoint.json`）。
+4. 远程 Web shell 通过 DSH Web 的认证访问时同样可用；远程访问建议启用 HTTPS/TLS。
 
 ## 日志与排查
 

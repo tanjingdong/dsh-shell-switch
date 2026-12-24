@@ -10,6 +10,8 @@ import { buildWebhookBody, sendWebhook } from './src/report.mjs'
 import { TEMPLATE_SAMPLE, readReportConfig, reportConfigFile } from './src/report-config.mjs'
 import { createDesktopShortcut, shortcutSpec } from './src/shortcut.mjs'
 import { createHandoffRoutes } from './routes.mjs'
+import { createChannelHost } from './src/channel/host.mjs'
+import { mountChannelRoutes } from './src/channel/routes.mjs'
 
 export const name = 'dsh-shell-switch'
 export const inject = ['webServer']
@@ -135,9 +137,10 @@ export function mountRoutes(host, routes) {
 }
 
 /** Mount a route table on whichever host provides `webServer`. */
-export function createMount(routes) {
+export function createMount(routes, channelRoutes = null) {
   return (host) => {
     mountRoutes(host, routes)
+    if (channelRoutes) mountChannelRoutes(host, channelRoutes)
   }
 }
 
@@ -181,9 +184,17 @@ export function apply(ctx) {
     },
   })
 
+  const channel = createChannelHost({ paths, logger: logger.log })
+  void channel.start().catch((error) => {
+    logger.log(`[channel] 启动失败：${String(error?.message ?? error)}`)
+  })
+  if (typeof ctx.effect === 'function') {
+    ctx.effect(() => () => { void channel.dispose() }, 'dsh-shell-switch: channel')
+  }
+
   // The inject callback must return nothing: a returned value is taken as a
   // disposer, and every route registered here would be removed right after.
-  const mount = createMount(routes)
+  const mount = createMount(routes, channel.routes)
 
   if (typeof ctx.inject === 'function') {
     try {
