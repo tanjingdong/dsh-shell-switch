@@ -284,3 +284,47 @@ test('createMount 挂载全部通道路由，并通过挂载 handler 校验配�
     await fs.rm(home, { recursive: true, force: true })
   }
 })
+
+test('host 将缓存列表和删除路由接到缓存实例', async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-channel-host-cache-'))
+  const paths = { launcherDir: path.join(home, 'launcher') }
+  const factory = serverFactory()
+  const host = createChannelHost({ paths, serverFactory: factory, logger: () => {} })
+  try {
+    await host.start()
+    const owner = { principal: { kind: 'owner' } }
+    const saved = await host.routes.handle('POST', '/dsh-switch/channel/config', {}, owner, JSON.stringify({
+      whitelist: { enabled: false, entries: [] },
+    }))
+    assert.equal(saved.status, 200)
+
+    const identity = { verified: true, pid: 1, ppid: 1, user: 'u', exe: '/bin/tool', commandLine: '/bin/tool' }
+    const request = {
+      type: 'request', version: 1, title: '连接主机', description: '连接生产主机', timeoutMs: 10000,
+      fields: [{ name: 'host', type: 'text', label: '主机', required: true }], output: [],
+    }
+    const connection = { sent: [], send(message) { this.sent.push(message) }, close() {} }
+    const accepted = host.broker.accept({ identity, request, connection })
+    assert.equal(accepted.ok, true)
+    assert.equal(host.broker.answer(accepted.id, { host: 'db.local' }, { ttlMinutes: 15, maxUses: 50 }).ok, true)
+
+    const listed = await host.routes.handle('GET', '/dsh-switch/channel/cache', {}, owner, '')
+    assert.equal(listed.status, 200)
+    const entries = JSON.parse(listed.body).entries
+    assert.equal(entries.length, 1)
+    assert.equal(entries[0].description, '连接生产主机')
+    assert.equal(JSON.stringify(entries).includes('db.local'), false)
+
+    const removed = await host.routes.handle(
+      'POST', '/dsh-switch/channel/cache/delete', {}, owner, JSON.stringify({ id: entries[0].id }),
+    )
+    assert.equal(removed.status, 200)
+    const missing = await host.routes.handle(
+      'POST', '/dsh-switch/channel/cache/delete', {}, owner, JSON.stringify({ id: entries[0].id }),
+    )
+    assert.equal(missing.status, 404)
+    await host.dispose()
+  } finally {
+    await fs.rm(home, { recursive: true, force: true })
+  }
+})

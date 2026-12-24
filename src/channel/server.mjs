@@ -101,6 +101,10 @@ export function createChannelServer({
         const accepted = broker.accept({ identity, request: checked.request, connection })
         if (accepted.ok) {
           clearHandshakeTimer()
+          if (accepted.cached) {
+            phase = 'done'
+            return
+          }
           requestId = accepted.id
           if (closed) {
             phase = 'done'

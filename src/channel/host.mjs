@@ -1,5 +1,6 @@
 import { createAuditLog } from './audit.mjs'
 import { createBroker } from './broker.mjs'
+import { createChannelCache } from './cache.mjs'
 import { channelAuditFile, channelConfigFile } from './paths.mjs'
 import { createChannelServer } from './server.mjs'
 import { createChannelRoutes } from './routes.mjs'
@@ -14,7 +15,8 @@ export function createChannelHost({
   let config = structuredClone(DEFAULT_CHANNEL_CONFIG)
   const configFile = channelConfigFile(paths)
   const audit = createAuditLog({ file: channelAuditFile(paths), getConfig: () => config })
-  const broker = createBroker({ getConfig: () => config, audit })
+  const cache = createChannelCache()
+  const broker = createBroker({ getConfig: () => config, audit, cache })
   const server = serverFactory({ paths, broker, getConfig: () => config, identityResolver })
   const routes = createChannelRoutes({
     getBroker: () => broker,
@@ -28,6 +30,8 @@ export function createChannelHost({
       return { ok: true, config: next }
     },
     getRecent: () => audit.list(),
+    getCacheEntries: () => cache.list(),
+    removeCacheEntry: (id) => cache.remove(id),
   })
   let started = false
   async function start() {
@@ -42,6 +46,7 @@ export function createChannelHost({
   }
   async function dispose() {
     broker.dispose()
+    cache.dispose()
     try { await server.dispose() } catch { /* 已关闭 */ }
   }
   return { start, dispose, routes, broker, getConfig: () => config }

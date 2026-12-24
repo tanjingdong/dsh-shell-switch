@@ -126,7 +126,7 @@ export async function runCli({
         try { message = JSON.parse(line) } catch { continue }
         if (message?.type === 'result') {
           stdout.write(JSON.stringify(message) + '\n')
-          finish(message.status === 'submitted' ? 0 : 1)
+          finish(message.status === 'submitted' || message.status === 'cached' ? 0 : 1)
           return
         }
       }

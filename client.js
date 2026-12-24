@@ -8,7 +8,7 @@ window.__ModuleLoader__.load({
     const react = require("react");
     const h = react.createElement;
     const React = react;
-    const { useEffect, useState } = react;
+    const { useEffect = () => {}, useState } = react;
 
     const INK = "#f2f2f2";
     const MUTED = "#c9c9c9";
@@ -161,6 +161,21 @@ window.__ModuleLoader__.load({
         settingsSaveError: "保存失败，请重试",
         copySuccess: "已复制",
         copyFailed: "复制失败",
+        cacheEnable: "允许复用本次输入（包含敏感字段）：相同来源、字段结构和请求说明的匹配请求将在有效期内直接复用，不再询问",
+        cacheTtlLabel: "复用时限（分钟，1–1440）",
+        cacheMaxUsesLabel: "最大复用次数（1–200）",
+        cacheTtlInvalid: "复用时限必须是 1–1440 的整数",
+        cacheMaxUsesInvalid: "最大复用次数必须是 1–200 的整数",
+        settingsCache: "缓存答复",
+        settingsCacheEmpty: "暂无缓存",
+        settingsCacheRefresh: "刷新",
+        settingsCacheDelete: "删除",
+        settingsCacheLoading: "正在读取缓存…",
+        settingsCacheLoadError: "读取缓存失败（{status}）",
+        settingsCacheDeleteFailed: "删除失败（{status}）",
+        settingsCacheGone: "缓存已失效",
+        settingsCacheMeta: "授权于 {createdAt} · 有效至 {expiresAt} · 有效期 {ttlMinutes} 分钟 · 剩余 {remaining}/{max} 次",
+        resultCached: "缓存命中",
         settingsTitle: "安全交互通道",
         settingsWhitelistToggle: "仅允许白名单中的进程发起请求",
         settingsWhitelistHelp: "白名单按可执行文件与可选的参数/脚本匹配文本判断；关闭后允许本机进程。被拒绝的请求不会弹窗，只记录在最近请求中。",
@@ -185,7 +200,7 @@ window.__ModuleLoader__.load({
         settingsJoinWhitelist: "加入白名单",
         settingsAddedNote: "从最近请求添加",
         settingsUsage: "调用方式",
-        settingsUsageCli: "脚本中运行 dsh-ask --request request.json；值只返回该脚本，不进入会话记录或模型上下文。请求 JSON 以 {\"type\":\"request\",\"version\":1,\"title\":\"...\",\"fields\":[...]} 开头。",
+        settingsUsageCli: "脚本中运行 dsh-ask --request request.json；值只返回该脚本，不进入会话记录或模型上下文。请求 JSON 以 {\"type\":\"request\",\"version\":1,\"title\":\"...\",\"description\":\"...\",\"fields\":[...]} 开头。",
         settingsEndpoint: "本地端点文件：~/.dsh/launcher/channel/endpoint.json（Windows 在 %USERPROFILE%\\.dsh\\launcher\\channel\\endpoint.json）。",
         settingsRemote: "远程 Web 访问时，远程前端可以回答本机请求；传输安全取决于 DSH Web 的认证与 TLS 配置，建议使用 HTTPS 或可信网络。",
         settingsSave: "保存通道设置",
@@ -240,6 +255,21 @@ window.__ModuleLoader__.load({
         settingsSaveError: "Save failed. Please try again.",
         copySuccess: "Copied",
         copyFailed: "Copy failed",
+        cacheEnable: "Reuse this input (including sensitive fields): matching requests with the same source, field structure, and description will reuse it until it expires, without asking again",
+        cacheTtlLabel: "Reuse window (minutes, 1–1440)",
+        cacheMaxUsesLabel: "Max reuses (1–200)",
+        cacheTtlInvalid: "Reuse window must be an integer from 1 to 1440",
+        cacheMaxUsesInvalid: "Max reuses must be an integer from 1 to 200",
+        settingsCache: "Cached answers",
+        settingsCacheEmpty: "No cached answers",
+        settingsCacheRefresh: "Refresh",
+        settingsCacheDelete: "Delete",
+        settingsCacheLoading: "Loading cached answers…",
+        settingsCacheLoadError: "Failed to load cached answers ({status})",
+        settingsCacheDeleteFailed: "Delete failed ({status})",
+        settingsCacheGone: "This cached answer is no longer valid",
+        settingsCacheMeta: "Authorized {createdAt} · Expires {expiresAt} · TTL {ttlMinutes} min · {remaining}/{max} uses left",
+        resultCached: "Cache hit",
         settingsTitle: "Secure interaction channel",
         settingsWhitelistToggle: "Only allow requests from whitelisted processes",
         settingsWhitelistHelp: "Whitelist matches the executable path and optional argument/script text; turning this off allows local processes. Blocked requests do not show a card and are only recorded in Recent requests.",
@@ -264,7 +294,7 @@ window.__ModuleLoader__.load({
         settingsJoinWhitelist: "Add to whitelist",
         settingsAddedNote: "Added from recent requests",
         settingsUsage: "How to call",
-        settingsUsageCli: "In a script, run dsh-ask --request request.json; values are returned only to that script and never enter the session log or model context. The request JSON starts with {\"type\":\"request\",\"version\":1,\"title\":\"...\",\"fields\":[...]}.",
+        settingsUsageCli: "In a script, run dsh-ask --request request.json; values are returned only to that script and never enter the session log or model context. The request JSON starts with {\"type\":\"request\",\"version\":1,\"title\":\"...\",\"description\":\"...\",\"fields\":[...]}.",
         settingsEndpoint: "Local endpoint file: ~/.dsh/launcher/channel/endpoint.json (on Windows: %USERPROFILE%\\.dsh\\launcher\\channel\\endpoint.json).",
         settingsRemote: "When accessed via remote Web, the remote frontend can answer requests from this machine; transport security depends on DSH Web authentication and TLS configuration. Using HTTPS or a trusted network is recommended.",
         settingsSave: "Save channel settings",
@@ -312,6 +342,19 @@ window.__ModuleLoader__.load({
       return status === null ? channelT("requestFailed") : channelT("httpError", { status });
     }
 
+    function channelStatusErrorText(error, key) {
+      const status = error && Number.isInteger(error.status) ? error.status : null;
+      return status === null ? channelT("requestFailed") : channelT(key, { status });
+    }
+
+    function channelCacheFieldsText(fields) {
+      return (fields || []).map((field) => {
+        const label = field.label || field.name;
+        const required = field.required ? `, ${channelT("fieldRequired")}` : "";
+        return `${label} (${field.name}:${field.type}${required})`;
+      }).join(", ");
+    }
+
     function channelAnswerPayload(fields, values) {
       const payload = {};
       for (const field of fields || []) {
@@ -328,6 +371,25 @@ window.__ModuleLoader__.load({
         }
       }
       return payload;
+    }
+
+    function channelCacheOption(cacheEnabled, ttlValue, maxUsesValue) {
+      if (!cacheEnabled) return { error: "", cache: null };
+      const ttlMinutes = Number(ttlValue);
+      if (!Number.isInteger(ttlMinutes) || ttlMinutes < 1 || ttlMinutes > 1440) {
+        return { error: channelT("cacheTtlInvalid"), cache: null };
+      }
+      const maxUses = Number(maxUsesValue);
+      if (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 200) {
+        return { error: channelT("cacheMaxUsesInvalid"), cache: null };
+      }
+      return { error: "", cache: { ttlMinutes, maxUses } };
+    }
+
+    function channelAnswerBody(id, fields, values, cache) {
+      const body = { id, values: channelAnswerPayload(fields, values) };
+      if (cache) body.cache = cache;
+      return body;
     }
 
     function channelRefreshRemaining(requests, now = Date.now()) {
@@ -462,9 +524,13 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState(false);
       const [revealed, setRevealed] = useState({});
       const [copyFeedback, setCopyFeedback] = useState({});
+      const [cacheEnabled, setCacheEnabled] = useState(false);
+      const [cacheTtl, setCacheTtl] = useState("15");
+      const [cacheMaxUses, setCacheMaxUses] = useState("50");
       const caller = request.caller || {};
       const finished = request.status !== "queued";
       const fields = request.fields || [];
+      const cacheEligible = fields.length > 0 && caller.verified === true;
       const setValue = (name, value) => setValues((current) => ({ ...current, [name]: value }));
       const setFormError = (error) => setErrors({ _form: channelErrorText(error) });
       const remaining = !finished && request.remainingMs !== undefined
@@ -486,12 +552,16 @@ window.__ModuleLoader__.load({
           const message = channelFieldError(field, values[field.name]);
           if (message) nextErrors[field.name] = message;
         }
+        const cacheOption = cacheEligible && cacheEnabled
+          ? channelCacheOption(true, cacheTtl, cacheMaxUses)
+          : { error: "", cache: null };
+        if (cacheOption.error) nextErrors._cache = cacheOption.error;
         if (Object.keys(nextErrors).length > 0) { setErrors(nextErrors); return; }
         setBusy(true);
         setErrors({});
         try {
-          const payload = channelAnswerPayload(fields, values);
-          await channelApi("/answer", { method: "POST", body: { id: request.id, values: payload } });
+          const body = channelAnswerBody(request.id, fields, values, cacheOption.cache);
+          await channelApi("/answer", { method: "POST", body });
         } catch (error) {
           setFormError(error);
         } finally {
@@ -622,6 +692,28 @@ window.__ModuleLoader__.load({
         onSubmit: (event) => { event.preventDefault(); void submit(); },
       },
         fields.map(renderField),
+        cacheEligible ? h("div", { className: "dsh-channel-field" },
+          h("label", { style: { display: "flex", alignItems: "center", gap: 8 } },
+            h("input", {
+              type: "checkbox",
+              checked: cacheEnabled,
+              onChange: (event) => setCacheEnabled(event.target.checked),
+            }),
+            channelT("cacheEnable")),
+          cacheEnabled ? h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" } },
+            h("label", { className: "dsh-channel-field" }, channelT("cacheTtlLabel"),
+              h("input", {
+                className: "dsh-channel-input", type: "number", min: 1, max: 1440,
+                value: cacheTtl, "aria-label": channelT("cacheTtlLabel"),
+                onChange: (event) => setCacheTtl(event.target.value),
+              })),
+            h("label", { className: "dsh-channel-field" }, channelT("cacheMaxUsesLabel"),
+              h("input", {
+                className: "dsh-channel-input", type: "number", min: 1, max: 200,
+                value: cacheMaxUses, "aria-label": channelT("cacheMaxUsesLabel"),
+                onChange: (event) => setCacheMaxUses(event.target.value),
+              }))) : null,
+          errors._cache ? h("div", { className: "dsh-channel-error", role: "alert" }, errors._cache) : null) : null,
         errors._form ? h("div", { className: "dsh-channel-error", role: "alert" }, errors._form) : null,
         h("div", { className: "dsh-channel-actions" },
           h("button", { type: "button", className: "dsh-channel-button", disabled: busy, onClick: () => void cancel() }, request.cancelLabel || channelT("cancel")),
@@ -748,6 +840,42 @@ window.__ModuleLoader__.load({
       const [recent, setRecent] = useState(channelRecentCache);
       const [notice, setNotice] = useState("");
       const [busy, setBusy] = useState(false);
+      const [cacheEntries, setCacheEntries] = useState([]);
+      const [cacheLoaded, setCacheLoaded] = useState(false);
+      const [cacheNotice, setCacheNotice] = useState("");
+      const [cacheBusy, setCacheBusy] = useState("");
+      const loadCache = async () => {
+        try {
+          const data = await channelApi("/cache");
+          setCacheEntries(Array.isArray(data.entries) ? data.entries : []);
+          setCacheLoaded(true);
+          setCacheNotice("");
+        } catch (error) {
+          setCacheLoaded(true);
+          setCacheNotice(channelStatusErrorText(error, "settingsCacheLoadError"));
+        }
+      };
+      useEffect(() => { void loadCache(); }, []);
+      const removeCacheEntryFromList = async (id) => {
+        setCacheBusy(id);
+        let failure = "";
+        try {
+          await channelApi("/cache/delete", { method: "POST", body: { id } });
+        } catch (error) {
+          failure = error && error.status === 404
+            ? channelT("settingsCacheGone")
+            : channelStatusErrorText(error, "settingsCacheDeleteFailed");
+        }
+        try {
+          const data = await channelApi("/cache");
+          setCacheEntries(Array.isArray(data.entries) ? data.entries : []);
+          setCacheLoaded(true);
+        } catch (error) {
+          failure = failure || channelStatusErrorText(error, "settingsCacheLoadError");
+        }
+        setCacheNotice(failure);
+        setCacheBusy("");
+      };
 
       if (!channelConfigCache && !channelConfigLoading) {
         channelConfigLoading = true;
@@ -889,7 +1017,7 @@ window.__ModuleLoader__.load({
         (recent || []).length === 0
           ? h("p", { style: helpStyle }, channelT("settingsRecentEmpty"))
           : (recent || []).map((item) => h("div", { key: `${item.at}-${item.id}`, style: { ...sectionStyle, paddingTop: 8 } },
-            h("p", { style: helpStyle }, `${item.at || ""} · ${item.title || ""} · ${item.outcome || ""}${item.blocked ? channelT("settingsBlockedSuffix") : ""}${(item.fieldNames || []).length ? channelT("settingsFieldsSuffix", { fields: item.fieldNames.join(", ") }) : ""}`),
+            h("p", { style: helpStyle }, `${item.at || ""} · ${item.title || ""} · ${item.outcome === "cached" ? channelT("resultCached") : (item.outcome || "")}${item.blocked ? channelT("settingsBlockedSuffix") : ""}${(item.fieldNames || []).length ? channelT("settingsFieldsSuffix", { fields: item.fieldNames.join(", ") }) : ""}`),
             h("p", { style: helpStyle }, channelT("settingsCallerLine", {
               user: (item.caller && item.caller.user) || channelT("unknownUser"),
               exe: (item.caller && item.caller.exe) || "",
@@ -898,6 +1026,42 @@ window.__ModuleLoader__.load({
             item.caller && item.caller.exe
               ? h("button", { style: pageButton, onClick: () => trustCaller(item) }, channelT("settingsJoinWhitelist"))
               : null)),
+        h("p", { style: sectionTitleStyle }, channelT("settingsCache")),
+        h("div", { style: actionsStyle },
+          h("button", { style: pageButton, onClick: () => void loadCache() }, channelT("settingsCacheRefresh"))),
+        !cacheLoaded ? h("p", { style: helpStyle }, channelT("settingsCacheLoading")) : null,
+        cacheNotice !== "" ? h("p", { style: helpStyle, role: "alert" }, cacheNotice) : null,
+        cacheLoaded && cacheEntries.length === 0 && cacheNotice === ""
+          ? h("p", { style: helpStyle }, channelT("settingsCacheEmpty"))
+          : cacheLoaded ? cacheEntries.map((entry) => {
+            const sourceLine = channelT("settingsCallerLine", {
+              user: (entry.source && entry.source.user) || channelT("unknownUser"),
+              exe: (entry.source && entry.source.exe) || "",
+              commandLine: (entry.source && entry.source.commandLine) || "",
+            });
+            return h("div", { key: entry.id, style: { ...sectionStyle, paddingTop: 8 } },
+              h("p", { style: { ...helpStyle, whiteSpace: "pre-wrap" } }, entry.description || ""),
+              h("p", {
+                style: { ...helpStyle, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+                title: sourceLine,
+              }, sourceLine),
+              h("p", { style: helpStyle }, channelT("settingsFieldsSuffix", {
+                fields: channelCacheFieldsText(entry.fields),
+              })),
+              h("p", { style: helpStyle }, channelT("settingsCacheMeta", {
+                createdAt: entry.createdAt || "",
+                expiresAt: entry.expiresAt || "",
+                ttlMinutes: entry.ttlMinutes ?? 0,
+                remaining: entry.remainingUses ?? 0,
+                max: entry.maxUses ?? 0,
+              })),
+              h("div", { style: actionsStyle },
+                h("button", {
+                  style: pageButton,
+                  disabled: cacheBusy === entry.id,
+                  onClick: () => void removeCacheEntryFromList(entry.id),
+                }, channelT("settingsCacheDelete"))));
+          }) : null,
         h("p", { style: sectionTitleStyle }, channelT("settingsUsage")),
         h("p", { style: helpStyle }, channelT("settingsUsageCli")),
         h("p", { style: helpStyle }, channelT("settingsEndpoint")),
@@ -1213,7 +1377,9 @@ window.__ModuleLoader__.load({
     exports.inject = inject;
     exports.__channelTest = {
       initialChannelValues, channelFieldError, channelLang, channelT, ChannelCard,
-      channelAnswerPayload, channelCopyText, channelPollState, channelRefreshRemaining, ChannelOverlay,
+      channelAnswerPayload, channelCacheOption, channelAnswerBody,
+      channelCopyText, channelPollState, channelRefreshRemaining, ChannelOverlay,
+      ChannelSettings,
     };
     exports.apply = apply;
     return module.exports;

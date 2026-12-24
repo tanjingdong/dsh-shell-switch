@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { validateRequestShape, validateValues, validateOutputBlock, validateProgress } from '../src/channel/schema.mjs'
+import { validateRequestShape, validateValues, validateOutputBlock, validateProgress, validateCacheOption } from '../src/channel/schema.mjs'
 
 const base = {
   type: 'request', version: 1, title: '连接主机',
+  description: '连接主机',
   fields: [
     { name: 'host', type: 'text', label: '主机', required: true, pattern: '^[a-z0-9.]+$' },
     { name: 'port', type: 'number', label: '端口', default: 22, min: 1, max: 65535 },
@@ -23,20 +24,20 @@ test('合法请求规范化默认值与超时', () => {
 })
 
 test('省略按钮文案时请求不注入默认标签，提供时校验并保留', () => {
-  const omitted = validateRequestShape({ type: 'request', version: 1, title: 'T', fields: [] })
+  const omitted = validateRequestShape({ type: 'request', version: 1, title: 'T', description: '测试', fields: [] })
   assert.equal(omitted.ok, true)
   assert.equal(Object.prototype.hasOwnProperty.call(omitted.request, 'submitLabel'), false)
   assert.equal(Object.prototype.hasOwnProperty.call(omitted.request, 'cancelLabel'), false)
 
   const provided = validateRequestShape({
-    type: 'request', version: 1, title: 'T', fields: [], submitLabel: 'Launch', cancelLabel: 'Abort',
+    type: 'request', version: 1, title: 'T', description: '测试', fields: [], submitLabel: 'Launch', cancelLabel: 'Abort',
   })
   assert.equal(provided.ok, true)
   assert.equal(provided.request.submitLabel, 'Launch')
   assert.equal(provided.request.cancelLabel, 'Abort')
 
-  assert.equal(validateRequestShape({ type: 'request', version: 1, title: 'T', fields: [], submitLabel: '' }).ok, false)
-  assert.equal(validateRequestShape({ type: 'request', version: 1, title: 'T', fields: [], cancelLabel: 5 }).ok, false)
+  assert.equal(validateRequestShape({ type: 'request', version: 1, title: 'T', description: '测试', fields: [], submitLabel: '' }).ok, false)
+  assert.equal(validateRequestShape({ type: 'request', version: 1, title: 'T', description: '测试', fields: [], cancelLabel: 5 }).ok, false)
 })
 
 test('秘密字段不接受默认值，未知字段被拒绝', () => {
@@ -130,4 +131,31 @@ test('答案校验不会执行人工构造的不安全 pattern', () => {
   const result = validateValues({ fields: [field] }, { host: 'aaaa' })
   assert.equal(result.ok, false)
   assert.equal(result.error, 'pattern 不安全')
+})
+
+test('description 必填并按原文保留', () => {
+  assert.equal(validateRequestShape({ ...base, description: undefined }).ok, false)
+  assert.equal(validateRequestShape({ ...base, description: '' }).ok, false)
+  assert.equal(validateRequestShape({ ...base, description: 'x'.repeat(2001) }).ok, false)
+  const raw = '  连接\r\n主机  '
+  const checked = validateRequestShape({ ...base, description: raw })
+  assert.equal(checked.ok, true)
+  assert.equal(checked.request.description, raw)
+})
+
+test('cache 选项只接受 1..1440 分钟与 1..200 次整数', () => {
+  assert.deepEqual(validateCacheOption({ ttlMinutes: 15, maxUses: 50 }), { ok: true, cache: { ttlMinutes: 15, maxUses: 50 } })
+  assert.deepEqual(validateCacheOption({ ttlMinutes: 1440, maxUses: 200 }), { ok: true, cache: { ttlMinutes: 1440, maxUses: 200 } })
+  assert.equal(validateRequestShape({ ...base, cache: { ttlMinutes: 15, maxUses: 50 } }).ok, false)
+  for (const bad of [
+    null, [], 'x', {},
+    { ttlMinutes: 0, maxUses: 50 },
+    { ttlMinutes: 1441, maxUses: 50 },
+    { ttlMinutes: 15, maxUses: 0 },
+    { ttlMinutes: 15, maxUses: 201 },
+    { ttlMinutes: 1.5, maxUses: 50 },
+    { ttlMinutes: 15, maxUses: 50, extra: true },
+  ]) {
+    assert.equal(validateCacheOption(bad).ok, false, JSON.stringify(bad))
+  }
 })

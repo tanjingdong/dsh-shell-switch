@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import net from 'node:net'
 import { createBroker } from '../src/channel/broker.mjs'
+import { createChannelCache, buildCacheKey } from '../src/channel/cache.mjs'
 import { createChannelServer } from '../src/channel/server.mjs'
 import { readChannelEndpoint } from '../src/channel/endpoint.mjs'
 
@@ -13,7 +14,7 @@ const config = {
   maxTimeoutMs: 600000, autoOpen: true, audit: { enabled: true, maxEntries: 200, retentionDays: 7 },
 }
 const identity = { verified: true, pid: 10, ppid: 1, user: 'u', exe: '/bin/tool', commandLine: '/bin/tool' }
-const request = { type: 'request', version: 1, title: '连接主机', fields: [{ name: 'password', type: 'secret', label: '密码', required: true }], output: [] }
+const request = { type: 'request', version: 1, title: '连接主机', description: '连接主机', fields: [{ name: 'password', type: 'secret', label: '密码', required: true }], output: [] }
 
 function connect(port) {
   const socket = net.connect(port, '127.0.0.1')
@@ -294,6 +295,88 @@ test('请求被接受后由 broker 接管超时，握手定时器不再断开连
     assert.equal(entry.output[0].text, '仍在连接')
   } finally {
     c?.close()
+    await server.dispose()
+    await fs.rm(home, { recursive: true, force: true })
+  }
+})
+
+test('缓存命中直接发送 cached 结果并按结果关闭连接', async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-channel-server-'))
+  const paths = { launcherDir: path.join(home, 'launcher') }
+  const cache = createChannelCache()
+  const key = buildCacheKey({ identity, description: request.description, fields: request.fields })
+  cache.store({
+    key,
+    source: { user: identity.user, exe: identity.exe, commandLine: identity.commandLine },
+    description: request.description,
+    displayFields: [{ name: 'password', type: 'secret', required: true, label: '密码' }],
+    values: { password: 'cached-pw' },
+    ttlMinutes: 15,
+    maxUses: 2,
+  })
+  let n = 0
+  const broker = createBroker({ getConfig: () => config, cache, newId: () => `r${++n}` })
+  const server = createChannelServer({
+    paths, broker, getConfig: () => config, identityResolver: async () => identity, token: 'test-token',
+  })
+  let client
+  try {
+    const started = await server.start()
+    client = connect(started.port)
+    client.send({ type: 'hello', version: 1, token: 'test-token' })
+    client.send(request)
+    assert.deepEqual(await client.next(), {
+      type: 'result', status: 'cached', values: { password: 'cached-pw' },
+    })
+    await waitForClose(client.socket)
+    assert.equal(broker.state().requests.length, 0)
+    assert.equal(cache.list()[0].remainingUses, 1)
+  } finally {
+    client?.close()
+    await server.dispose()
+    cache.dispose()
+    await fs.rm(home, { recursive: true, force: true })
+  }
+})
+
+test('缓存命中后进入 done 阶段且不再转发输出与进度', async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-channel-server-'))
+  const paths = { launcherDir: path.join(home, 'launcher') }
+  const calls = { accept: 0, output: 0, progress: 0, connectionClosed: 0 }
+  let markAccepted
+  const accepted = new Promise((resolve) => { markAccepted = resolve })
+  const broker = {
+    accept() {
+      calls.accept += 1
+      markAccepted()
+      return { ok: true, cached: true }
+    },
+    output() { calls.output += 1; return false },
+    progress() { calls.progress += 1; return false },
+    connectionClosed() { calls.connectionClosed += 1 },
+  }
+  const server = createChannelServer({
+    paths, broker, getConfig: () => config, identityResolver: async () => identity, token: 'test-token',
+  })
+  let client
+  try {
+    const started = await server.start()
+    client = connect(started.port)
+    client.send({ type: 'hello', version: 1, token: 'test-token' })
+    client.send(request)
+    await accepted
+    client.send({ type: 'output', block: { kind: 'text', text: '迟到输出' } })
+    client.send({ type: 'progress', label: '迟到进度', percent: 50 })
+    await delay(50)
+    assert.equal(calls.accept, 1)
+    assert.equal(calls.output, 0)
+    assert.equal(calls.progress, 0)
+    client.close()
+    await waitForClose(client.socket)
+    await delay(20)
+    assert.equal(calls.connectionClosed, 0)
+  } finally {
+    client?.close()
     await server.dispose()
     await fs.rm(home, { recursive: true, force: true })
   }

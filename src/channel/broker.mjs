@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import os from 'node:os'
+import { buildCacheKey } from './cache.mjs'
 import { matchesWhitelist } from './config.mjs'
-import { validateValues } from './schema.mjs'
+import { validateCacheOption, validateValues } from './schema.mjs'
 
 export function createBroker({
-  getConfig, audit = null, now = () => Date.now(), newId = () => randomUUID(),
+  getConfig, audit = null, cache = null, now = () => Date.now(), newId = () => randomUUID(),
   setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout, doneRetentionMs = 15000,
 } = {}) {
   const entries = new Map()
@@ -15,6 +16,17 @@ export function createBroker({
     cwd: identity?.cwd ?? '', startedAt: identity?.startedAt ?? null,
     verified: identity?.verified === true,
   })
+  const cacheSourceOf = (identity) => ({
+    user: identity?.user ?? '',
+    exe: identity?.exe ?? '',
+    commandLine: identity?.commandLine ?? '',
+  })
+  const cacheDisplayFieldsOf = (fields) => fields.map((field) => ({
+    name: field.name,
+    type: field.type,
+    required: field.required === true,
+    label: field.label ?? '',
+  }))
   const auditEntry = (id, request, identity, outcome, blocked, durationMs) => {
     if (!audit) return
     void audit.record({
@@ -63,6 +75,18 @@ export function createBroker({
       try { connection.send({ type: 'result', status: 'denied' }); connection.close() } catch { /* 已断开 */ }
       return { ok: false, status: 'denied' }
     }
+    const cacheKey = cache && identity?.verified === true
+      ? buildCacheKey({ identity, description: request.description, fields: request.fields })
+      : null
+    if (cacheKey) {
+      const hit = cache.consume(cacheKey)
+      if (hit.hit) {
+        auditEntry(id, request, identity, 'cached', false, 0)
+        try { connection.send({ type: 'result', status: 'cached', values: hit.values }) } catch { /* 已断开 */ }
+        try { connection.close() } catch { /* 已断开 */ }
+        return { ok: true, cached: true }
+      }
+    }
     const pending = [...entries.values()].filter((entry) => !entry.finished).length
     if (pending >= config.maxPending) {
       auditEntry(id, request, identity, 'too-many-requests', true, 0)
@@ -70,7 +94,7 @@ export function createBroker({
       return { ok: false, status: 'too-many-requests' }
     }
     const entry = {
-      id, identity, request, connection, status: 'queued',
+      id, identity, request, connection, status: 'queued', cacheKey,
       outputs: request.output.map((block) => ({ ...block })), progress: null,
       createdAt, expiresAt: createdAt + request.timeoutMs, finished: false,
       timer: null, cleanupTimer: null,
@@ -81,12 +105,37 @@ export function createBroker({
     try { connection.send({ type: 'accepted', requestId: id, expiresAt: iso(entry.expiresAt) }) } catch { /* 已断开 */ }
     return { ok: true, id }
   }
-  function answer(id, rawValues) {
+  function answer(id, rawValues, cacheOption) {
     const entry = entries.get(id)
     if (!entry) return { ok: false, error: '请求不存在或已结束' }
     if (entry.finished) return { ok: false, error: '请求已结束' }
     const checked = validateValues(entry.request, rawValues)
     if (!checked.ok) return { ok: false, error: checked.error }
+    const canCache = Boolean(cache) && entry.identity?.verified === true
+      && entry.request.fields.length > 0 && cacheOption !== undefined
+    if (canCache) {
+      const option = validateCacheOption(cacheOption)
+      if (!option.ok) return { ok: false, error: option.error }
+      try {
+        const key = entry.cacheKey ?? buildCacheKey({
+          identity: entry.identity,
+          description: entry.request.description,
+          fields: entry.request.fields,
+        })
+        if (!key) return { ok: false, error: '缓存键无效' }
+        cache.store({
+          key,
+          source: cacheSourceOf(entry.identity),
+          description: entry.request.description,
+          displayFields: cacheDisplayFieldsOf(entry.request.fields),
+          values: checked.values,
+          ttlMinutes: option.cache.ttlMinutes,
+          maxUses: option.cache.maxUses,
+        })
+      } catch {
+        return { ok: false, error: '缓存创建失败' }
+      }
+    }
     finish(entry, 'submitted', checked.values)
     return { ok: true }
   }

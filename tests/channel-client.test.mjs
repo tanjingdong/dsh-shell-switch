@@ -54,7 +54,7 @@ function cardRequest() {
     id: 'r1',
     status: 'queued',
     title: '',
-    description: '',
+    description: 'Deploy host',
     fields: [
       { name: 'host', type: 'text', label: 'Host', required: true },
       { name: 'password', type: 'secret', label: 'Password' },
@@ -186,7 +186,7 @@ test('省略按钮文案时卡片按语言本地化默认按钮并保留调用�
   })
   const en = moduleOf(loadBundle({ navigator: { language: 'en-US' } }))
   const input = validateRequestShape({
-    type: 'request', version: 1, title: 'Deploy', fields: [{ name: 'host', type: 'text', label: 'Host', required: true }],
+    type: 'request', version: 1, title: 'Deploy', description: 'Deploy host', fields: [{ name: 'host', type: 'text', label: 'Host', required: true }],
   })
   assert.equal('submitLabel' in input.request, false)
   const inputStrings = cardStrings(en, queued(input))
@@ -195,7 +195,7 @@ test('省略按钮文案时卡片按语言本地化默认按钮并保留调用�
   assert.ok(!inputStrings.some((value) => /[\u4e00-\u9fff]/.test(value)), JSON.stringify(inputStrings))
 
   const outputOnly = validateRequestShape({
-    type: 'request', version: 1, title: 'Export', fields: [], output: [{ kind: 'text', text: 'ready' }],
+    type: 'request', version: 1, title: 'Export', description: 'Export output', fields: [], output: [{ kind: 'text', text: 'ready' }],
   })
   const outputStrings = cardStrings(en, queued(outputOnly))
   assert.ok(outputStrings.some((value) => value.includes('Close')), JSON.stringify(outputStrings))
@@ -203,7 +203,7 @@ test('省略按钮文案时卡片按语言本地化默认按钮并保留调用�
   assert.ok(!outputStrings.some((value) => /[\u4e00-\u9fff]/.test(value)), JSON.stringify(outputStrings))
 
   const custom = validateRequestShape({
-    type: 'request', version: 1, title: 'Deploy', fields: [{ name: 'host', type: 'text', label: 'Host', required: true }],
+    type: 'request', version: 1, title: 'Deploy', description: 'Deploy host', fields: [{ name: 'host', type: 'text', label: 'Host', required: true }],
     submitLabel: 'Launch', cancelLabel: 'Abort',
   })
   const customStrings = cardStrings(en, queued(custom))
@@ -212,7 +212,7 @@ test('省略按钮文案时卡片按语言本地化默认按钮并保留调用�
 
   const zh = moduleOf(loadBundle({ navigator: { language: 'zh-CN' } }))
   const zhOutput = cardStrings(zh, queued(validateRequestShape({
-    type: 'request', version: 1, title: '导出', fields: [], output: [{ kind: 'text', text: '完成' }],
+    type: 'request', version: 1, title: '导出', description: '导出', fields: [], output: [{ kind: 'text', text: '完成' }],
   })))
   assert.ok(zhOutput.some((value) => value.includes('关闭')), JSON.stringify(zhOutput))
 })

@@ -464,3 +464,78 @@ test('mountChannelRoutes 在分块边界拆开多字节 UTF-8 字符时不损坏
   assert.deepEqual(JSON.parse(response.body), { ok: true })
   assert.deepEqual(captured, { id: 'r1', values: { password: '密码' } })
 })
+
+test('cache 路由 owner-only，列出并删除缓存条目且不返回 values', async () => {
+  const entries = [{
+    id: 'c1',
+    source: { user: 'u', exe: '/bin/tool', commandLine: '/bin/tool' },
+    description: '连接生产主机',
+    fields: [{ name: 'host', type: 'text', required: true, label: '主机' }],
+    createdAt: '2026-12-25T00:00:00.000Z',
+    expiresAt: '2026-12-25T00:15:00.000Z',
+    ttlMinutes: 15,
+    maxUses: 50,
+    remainingUses: 49,
+    lastUsedAt: null,
+  }]
+  let removed = null
+  const routes = createChannelRoutes({
+    getBroker: () => broker,
+    getConfig: () => config,
+    saveConfig: async () => ({ ok: true, config }),
+    getRecent: async () => [],
+    getCacheEntries: () => entries,
+    removeCacheEntry: (id) => {
+      removed = id
+      return id === 'c1'
+    },
+  })
+
+  const listed = await routes.handle('GET', '/dsh-switch/channel/cache', {}, owner, '')
+  assert.equal(listed.status, 200)
+  assert.deepEqual(jsonBody(listed), { entries })
+  assert.equal(JSON.stringify(jsonBody(listed)).includes('values'), false)
+
+  const viewer = await routes.handle('GET', '/dsh-switch/channel/cache', {}, { principal: { kind: 'viewer' } }, '')
+  assert.equal(viewer.status, 403)
+
+  const badBody = await routes.handle('POST', '/dsh-switch/channel/cache/delete', {}, owner, '')
+  assert.equal(badBody.status, 400)
+  assert.deepEqual(jsonBody(badBody), { error: 'bad-cache-delete' })
+
+  const badId = await routes.handle('POST', '/dsh-switch/channel/cache/delete', {}, owner, JSON.stringify({ id: 3 }))
+  assert.equal(badId.status, 400)
+
+  const deleted = await routes.handle('POST', '/dsh-switch/channel/cache/delete', {}, owner, JSON.stringify({ id: 'c1' }))
+  assert.equal(deleted.status, 200)
+  assert.deepEqual(jsonBody(deleted), { ok: true })
+  assert.equal(removed, 'c1')
+
+  const missing = await routes.handle('POST', '/dsh-switch/channel/cache/delete', {}, owner, JSON.stringify({ id: 'missing' }))
+  assert.equal(missing.status, 404)
+  assert.deepEqual(jsonBody(missing), { error: 'not-found' })
+})
+
+test('answer 路由将 cache 选项透传给 broker', async () => {
+  const calls = []
+  const routes = createChannelRoutes({
+    getBroker: () => ({
+      state: () => ({ requests: [] }),
+      answer: (id, values, cache) => {
+        calls.push({ id, values, cache })
+        return { ok: true }
+      },
+      cancel: () => ({ ok: false }),
+    }),
+    getConfig: () => config,
+    saveConfig: async () => ({ ok: true, config }),
+    getRecent: async () => [],
+  })
+  const result = await routes.handle('POST', '/dsh-switch/channel/answer', {}, owner, JSON.stringify({
+    id: 'r1', values: { host: 'db' }, cache: { ttlMinutes: 15, maxUses: 50 },
+  }))
+  assert.equal(result.status, 200)
+  assert.deepEqual(calls, [{ id: 'r1', values: { host: 'db' }, cache: { ttlMinutes: 15, maxUses: 50 } }])
+  await routes.handle('POST', '/dsh-switch/channel/answer', {}, owner, JSON.stringify({ id: 'r1', values: {} }))
+  assert.equal(calls[1].cache, undefined)
+})

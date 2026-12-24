@@ -123,7 +123,7 @@ function queuedRequest(overrides = {}) {
     id: 'r1',
     status: 'queued',
     title: '',
-    description: '',
+    description: 'Deploy host',
     fields: [{ name: 'host', type: 'text', label: 'Host', required: true }],
     output: [{ kind: 'text', text: 'ready' }],
     host: 'h',
@@ -579,4 +579,102 @@ test('页面隐藏时轮询跳过网络请求并安排下一次轮询', async ()
   assert.equal(scheduled[0].ms, 900)
   harness.unmount()
   assert.deepEqual(cleared, [1])
+})
+
+test('channelCacheOption 校验范围并构造缓存答案体', () => {
+  const module = moduleOf(loadBundle({ navigator: { language: 'en-US' } }), statelessReact())
+  const { channelCacheOption, channelAnswerBody } = module.__channelTest
+  assert.deepEqual(plain(channelCacheOption(false, '0', '0')), { error: '', cache: null })
+  assert.deepEqual(plain(channelCacheOption(true, '15', '50')), { error: '', cache: { ttlMinutes: 15, maxUses: 50 } })
+  assert.match(channelCacheOption(true, '0', '50').error, /1/)
+  assert.match(channelCacheOption(true, '1441', '50').error, /1440/)
+  assert.match(channelCacheOption(true, '15', '201').error, /200/)
+  assert.match(channelCacheOption(true, '1.5', '50').error, /integer/)
+  const fields = [{ name: 'host', type: 'text', required: true }]
+  assert.deepEqual(
+    plain(channelAnswerBody('r1', fields, { host: 'db' }, { ttlMinutes: 15, maxUses: 50 })),
+    { id: 'r1', values: { host: 'db' }, cache: { ttlMinutes: 15, maxUses: 50 } },
+  )
+  assert.equal('cache' in channelAnswerBody('r1', [], {}, null), false)
+})
+
+test('缓存授权只对已验证且有字段的请求显示', () => {
+  const harness = createReactHarness()
+  const module = moduleOf(loadBundle({ navigator: { language: 'en-US' } }), harness.react)
+  const verified = queuedRequest({
+    description: 'Deploy host',
+    fields: [{ name: 'host', type: 'text', label: 'Host', required: true }],
+    output: [],
+    caller: { pid: 1, ppid: 2, user: 'u', exe: '/bin/tool', verified: true },
+  })
+  harness.begin()
+  let tree = module.__channelTest.ChannelCard({ request: verified, onDismiss: () => {} })
+  harness.commit()
+  const initialWords = texts(tree)
+  assert.ok(initialWords.some((value) => value.includes('Reuse this input (including sensitive fields)')))
+  assert.ok(!initialWords.some((value) => value.includes('Reuse window')))
+  const checkbox = findNode(tree, (node) => node.type === 'input' && node.props.type === 'checkbox')
+  assert.ok(checkbox)
+  checkbox.props.onChange({ target: { checked: true } })
+  harness.begin()
+  tree = module.__channelTest.ChannelCard({ request: verified, onDismiss: () => {} })
+  harness.commit()
+  const words = texts(tree)
+  for (const expected of [
+    'Reuse this input (including sensitive fields)',
+    'Reuse window (minutes, 1–1440)',
+    'Max reuses (1–200)',
+  ]) {
+    assert.ok(words.some((value) => value.includes(expected)), `missing cache label ${expected}: ${JSON.stringify(words)}`)
+  }
+  assert.ok(findNode(tree, (node) => node.type === 'input' && node.props.type === 'number' && node.props.value === '15'))
+  assert.ok(findNode(tree, (node) => node.type === 'input' && node.props.type === 'number' && node.props.value === '50'))
+  assert.ok(!words.some((value) => /[\u4e00-\u9fff]/.test(value)), JSON.stringify(words))
+  harness.unmount()
+
+  const stateless = moduleOf(loadBundle({ navigator: { language: 'en-US' } }), statelessReact())
+  const unverified = { ...verified, caller: { ...verified.caller, verified: false } }
+  const unverifiedTree = stateless.__channelTest.ChannelCard({ request: unverified, onDismiss: () => {} })
+  const unverifiedWords = texts(unverifiedTree)
+  assert.ok(!unverifiedWords.some((value) => value.includes('Reuse this input')))
+  assert.ok(!findNode(unverifiedTree, (node) => node.type === 'input' && node.props.type === 'checkbox'))
+
+  const noFields = { ...verified, fields: [] }
+  const noFieldTree = stateless.__channelTest.ChannelCard({ request: noFields, onDismiss: () => {} })
+  const noFieldWords = texts(noFieldTree)
+  assert.ok(!noFieldWords.some((value) => value.includes('Reuse this input')))
+  assert.ok(!findNode(noFieldTree, (node) => node.type === 'input' && node.props.type === 'checkbox'))
+})
+
+test('勾选缓存并提交时 /answer 携带 cache 选项', async () => {
+  const calls = []
+  const harness = createReactHarness()
+  const module = moduleOf(loadBundle({
+    navigator: { language: 'en-US' },
+    fetch: async (url, init = {}) => {
+      calls.push({ url, init })
+      return jsonResponse(200, { ok: true })
+    },
+  }), harness.react)
+  const request = queuedRequest({
+    description: 'Deploy host',
+    output: [],
+    fields: [{ name: 'host', type: 'text', label: 'Host', required: true }],
+    caller: { pid: 1, ppid: 2, user: 'u', exe: '/bin/tool', verified: true },
+  })
+  harness.begin()
+  let tree = module.__channelTest.ChannelCard({ request, onDismiss: () => {} })
+  harness.commit()
+  findNode(tree, (node) => node.type === 'input' && node.props.name === 'host').props.onChange({ target: { value: 'db' } })
+  findNode(tree, (node) => node.type === 'input' && node.props.type === 'checkbox').props.onChange({ target: { checked: true } })
+  harness.begin()
+  tree = module.__channelTest.ChannelCard({ request, onDismiss: () => {} })
+  harness.commit()
+  findNode(tree, (node) => node.type === 'form').props.onSubmit({ preventDefault() {} })
+  await flush()
+  const answer = calls.find((call) => call.url === '/dsh-switch/channel/answer')
+  assert.ok(answer)
+  const body = JSON.parse(answer.init.body)
+  assert.deepEqual(body, { id: 'r1', values: { host: 'db' }, cache: { ttlMinutes: 15, maxUses: 50 } })
+  harness.unmount()
 })

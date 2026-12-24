@@ -9,7 +9,7 @@ import { runCli } from '../src/channel/cli.mjs'
 import { writeChannelEndpoint } from '../src/channel/endpoint.mjs'
 
 const request = {
-  type: 'request', version: 1, title: '连接主机',
+  type: 'request', version: 1, title: '连接主机', description: '连接主机',
   fields: [{ name: 'password', type: 'secret', label: '密码', required: true }],
 }
 
@@ -117,6 +117,36 @@ test('CLI 在未找到端点时返回 2', async () => {
     assert.equal(code, 2)
     assert.ok(errors.join('').includes('DSH'))
   } finally {
+    await fs.rm(home, { recursive: true, force: true })
+  }
+})
+
+test('CLI 将 cached 视为成功并退出 0', async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-channel-cli-'))
+  const server = await startServer((socket, message) => {
+    if (message.type === 'request') {
+      socket.write(JSON.stringify({
+        type: 'result', status: 'cached', values: { password: 'pw' },
+      }) + '\n')
+    }
+  })
+  try {
+    await writeChannelEndpoint({ launcherDir: path.join(home, 'launcher') }, { port: server.port, token: 'tok' })
+    const requestFile = path.join(home, 'request.json')
+    await fs.writeFile(requestFile, JSON.stringify(request))
+    const stdout = []
+    const code = await runCli({
+      argv: ['--request', requestFile], env: { DSH_HOME: home },
+      stdin: Readable.from([]),
+      stdout: { write: (chunk) => stdout.push(String(chunk)) },
+      stderr: { write: () => {} },
+    })
+    assert.equal(code, 0)
+    assert.deepEqual(JSON.parse(stdout.join('')), {
+      type: 'result', status: 'cached', values: { password: 'pw' },
+    })
+  } finally {
+    await server.close()
     await fs.rm(home, { recursive: true, force: true })
   }
 })

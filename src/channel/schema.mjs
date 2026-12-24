@@ -95,8 +95,8 @@ export function validateRequestShape(raw, { defaultTimeoutMs = 120000, maxTimeou
   for (const key of Object.keys(raw)) if (!allowed.has(key)) return fail(`未知请求字段：${key}`)
   const title = str(raw.title, 200, false)
   if (title === null) return fail('title 必须是非空字符串')
-  const description = raw.description === undefined ? '' : str(raw.description, 2000)
-  if (description === null) return fail('description 必须是字符串')
+  const description = raw.description === undefined ? null : str(raw.description, 2000, false)
+  if (description === null) return fail('description 必须是非空字符串')
   const timeoutMs = raw.timeoutMs === undefined ? defaultTimeoutMs : raw.timeoutMs
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > maxTimeoutMs) {
     return fail(`timeoutMs 必须是 1000..${maxTimeoutMs} 的整数`)
@@ -241,6 +241,19 @@ export function validateValues(request, rawValues) {
     values[field.name] = checked.value
   }
   return { ok: true, values }
+}
+
+export function validateCacheOption(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail('cache 选项必须是对象')
+  const allowed = new Set(['ttlMinutes', 'maxUses'])
+  for (const key of Object.keys(raw)) if (!allowed.has(key)) return fail('cache 选项含未知属性')
+  if (!Number.isInteger(raw.ttlMinutes) || raw.ttlMinutes < 1 || raw.ttlMinutes > 1440) {
+    return fail('ttlMinutes 必须是 1..1440 的整数')
+  }
+  if (!Number.isInteger(raw.maxUses) || raw.maxUses < 1 || raw.maxUses > 200) {
+    return fail('maxUses 必须是 1..200 的整数')
+  }
+  return { ok: true, cache: { ttlMinutes: raw.ttlMinutes, maxUses: raw.maxUses } }
 }
 
 export function validateOutputBlock(block) {
