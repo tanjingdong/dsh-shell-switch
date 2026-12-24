@@ -9,8 +9,9 @@ async function lstatSafe(target) {
   }
 }
 
-function normalize(value) {
-  return String(value ?? '').replace(/\//g, '\\').toLowerCase()
+function normalize(value, platform = process.platform) {
+  const text = String(value ?? '').replaceAll('\\', '/')
+  return platform === 'win32' ? text.toLowerCase() : text
 }
 
 /** Where a junction/symlink really points, or null when it is not one. */
@@ -33,59 +34,85 @@ function defaultStamp() {
  * Prove the cutover landed: `web` must be a link that resolves to `desktop`.
  * A link to anywhere else is a broken cutover, not a finished one.
  */
-export async function verifyCutover({ profilesDir }) {
+export async function verifyCutover({ profilesDir, platform = process.platform }) {
   const web = path.join(profilesDir, 'web')
   const desktop = path.join(profilesDir, 'desktop')
   const target = await linkTarget(web)
   if (!target) throw new Error(`web 不是联接：${web}`)
-  if (normalize(target) !== normalize(path.resolve(desktop))) {
+  if (normalize(target, platform) !== normalize(path.resolve(desktop), platform)) {
     throw new Error(`web 联接到了 ${target}，应指向 ${desktop}`)
   }
   return true
 }
 
 /** Decide what the cutover must do without changing anything. */
-export async function planCutover({ profilesDir, now = defaultStamp() }) {
+export async function planCutover({ profilesDir, now = defaultStamp(), platform = process.platform }) {
   const web = path.join(profilesDir, 'web')
   const desktop = path.join(profilesDir, 'desktop')
   if (!(await lstatSafe(desktop))) throw new Error(`desktop profile 不存在：${desktop}`)
   const stat = await lstatSafe(web)
   if (stat && stat.isSymbolicLink()) {
     const target = await linkTarget(web)
-    if (target && normalize(target) === normalize(path.resolve(desktop))) {
+    if (target && normalize(target, platform) === normalize(path.resolve(desktop), platform)) {
       return { steps: [], backupPath: null }
     }
     return {
-      steps: ['rename-backup', 'create-junction'],
+      steps: ['rename-backup', 'create-link'],
       backupPath: path.join(profilesDir, `web.bak-${now}`),
     }
   }
   if (stat) {
     return {
-      steps: ['rename-backup', 'create-junction'],
+      steps: ['rename-backup', 'create-link'],
       backupPath: path.join(profilesDir, `web.bak-${now}`),
     }
   }
-  return { steps: ['create-junction'], backupPath: null }
+  return { steps: ['create-link'], backupPath: null }
 }
 
 /**
- * Make `profiles/web` a junction to `profiles/desktop`. Idempotent, refuses
- * while a shell holds the profiles, and verifies the result before returning.
+ * Make `profiles/web` a link to `profiles/desktop`（Windows 用 junction，
+ * Linux 用符号链接）. Idempotent, refuses while a shell holds the profiles,
+ * and verifies the result before returning.
  */
 export async function applyCutover({
-  profilesDir, now, detect = async () => null,
+  profilesDir, now, detect = async () => null, platform = process.platform, symlink = fs.symlink,
 }) {
-  const plan = await planCutover({ profilesDir, now })
+  const plan = await planCutover({ profilesDir, now, platform })
   if (plan.steps.length === 0) return plan
   const current = await detect()
   if (current !== null) {
     throw new Error('请先关闭桌面客户端与 Web 外壳，再建立联接')
   }
   const web = path.join(profilesDir, 'web')
-  if (plan.steps.includes('rename-backup')) await fs.rename(web, plan.backupPath)
-  await fs.symlink(path.join(profilesDir, 'desktop'), web, 'junction')
-  await verifyCutover({ profilesDir })
+  // 只有 rename 成功后才算“已有备份”；rename 自身失败时 web 仍是原目录，
+  // 绝不能删除它去还原一个不存在的备份。
+  let backedUp = false
+  try {
+    if (plan.steps.includes('rename-backup')) {
+      await fs.rename(web, plan.backupPath)
+      backedUp = true
+    }
+    await symlink(path.join(profilesDir, 'desktop'), web, platform === 'win32' ? 'junction' : 'dir')
+    await verifyCutover({ profilesDir, platform })
+  } catch (error) {
+    // 失败时不能让 web 处于“已备份、未联接”的状态：把备份放回原位。
+    if (backedUp) {
+      try {
+        await fs.rm(web, { force: true, recursive: true })
+        await fs.rename(plan.backupPath, web)
+      } catch (restoreError) {
+        throw new Error(
+          `建立 profile 联接失败：${error?.message ?? error}；`
+          + `还原备份也失败：${restoreError?.message ?? restoreError}`,
+        )
+      }
+    }
+    throw new Error(
+      `建立 profile 联接失败：${error?.message ?? error}`
+      + (backedUp ? '（已还原原来的 web 目录）' : ''),
+    )
+  }
   return plan
 }
 

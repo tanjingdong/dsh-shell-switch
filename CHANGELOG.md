@@ -2,6 +2,44 @@
 
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 1.1.0 — 2026-12-13
+
+### 新增
+
+- **跨平台启动器**：安装时生成启动器脚本——Linux 为 `~/.dsh/launcher/dsh-start.sh`，Windows 为
+  `%USERPROFILE%\.dsh\launcher\dsh-start.cmd`。脚本内嵌插件目录、运行模式与运行时；`launcher generate` 可随时重建。
+  无参数默认进入 8 项菜单：启动 GUI、启动 WEB、状态、停止、重启、注册自启、卸载自启、退出。
+- **Linux 支持**（银河麒麟 V10）：
+  - **安装入口**：`setup/install.sh` / `setup/uninstall.sh`，按 `DSH_SWITCH_NODE` →
+    `/opt/deepseek-harness/deepseek-harness`（自动 `ELECTRON_RUN_AS_NODE=1`）→ PATH `node`
+    的顺序选择运行时，实际工作交给 `setup/wizard.mjs`；
+  - **deb / 源码双模式**：`DSH_APP`（默认 `/opt/deepseek-harness/deepseek-harness`）存在时走 deb；
+    否则用 `DSH_SWITCH_SOURCE` 指向已构建的源码仓库，`DSH_SWITCH_NODE` 可指定 Node；
+  - **profile 联接**：Linux 使用目录符号链接（Windows 保持 junction），桌面 profile 无需先手动启动即可初始化；
+  - **菜单入口**：写入 `~/.local/share/applications/dsh-shell-switch.desktop` 与桌面目录；
+  - **开机自启**：XDG autostart（`~/.config/autostart/dsh-shell-switch-web.desktop`），
+    `Exec=<启动器> web`、`Terminal=false`，开机后走正常 WEB 启动流程；
+  - **Linux 适配**：`/proc` 进程探测与 `ss` 端口解析、`xdg-open` 打开浏览器、`wl-copy`/`xclip`/`xsel`
+    剪贴板、`zenity`/`kdialog` 弹窗。
+- **首次启动自动发布**：WEB 首次启动（尚无 `report-config.json`）时自动发布到所有非回环 IPv4 网卡
+  （含 VPN 网卡）并写入配置，同时打印中文安全提示；之后每次启动尊重配置，可在 Web 配置页收窄。
+- **Windows 桌面路径修正**：菜单入口通过 PowerShell 以 UTF-8 查询真实桌面目录，兼容中文路径与 OneDrive 重定向。
+
+### 变更
+
+- `package.json`：`os` 改为 `["win32", "linux"]`，版本升至 `1.1.0`；
+  `engines.node` 提升到 `>=20.11`（代码使用 `import.meta.dirname`）。
+- Windows 现有行为与入口（`install.cmd` / `uninstall.cmd`）保持不变。
+
+### 修复
+
+- Windows 卸载只在桌面快捷方式仍指向本插件启动器时才删除；同名但指向别处的快捷方式保留。
+- Linux 停止流程始终先发 `SIGTERM`；`--now`/`--force` 只在进程仍存活时升级为 `SIGKILL`，
+  超时仍未结束会如实报告，而不是假装已停止。
+- Linux 启动 GUI 前检查 `DISPLAY` 与可执行文件；缺失时给出中文提示并返回菜单，不再直接退出菜单循环。
+- 安装器建立 profile 联接失败时自动把 `web.bak-<时间戳>` 还原为 `web`，避免留下“已备份、未联接”的状态。
+- `stop` 会清掉状态里过期的端口与 token 地址；`status` 显示 PID，但停止后不再展示旧进程信息。
+
 ## 1.0.1 — 2026-11-25
 
 ### 新增
@@ -10,7 +48,7 @@
   检测正在运行的外壳并询问是否停止、建立联接、安装插件并验证、**在桌面创建启动器快捷方式**；
   **不需要安装 Node.js**，没装 node 时会使用 DSH 自带的运行时。
 - **一键卸载**：双击 `uninstall.cmd`，移除插件、删掉本插件创建的桌面快捷方式
-  （同名但不是它建的会保留），并询问是否把 `web` 回滚成备份。
+  （只在快捷方式仍指向本插件启动器时删除；同名但指向别处的会保留），并询问是否把 `web` 回滚成备份。
 - `dsh-switch status --json`：给脚本用的机器可读输出。
 
 ### 说明

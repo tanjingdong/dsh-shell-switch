@@ -4,8 +4,9 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
-  DEFAULT_REPORT_CONFIG, normalizeReportConfig, readReportConfig, renderTemplate,
-  validateReportConfig, writeReportConfig,
+  DEFAULT_REPORT_CONFIG, collectPublishableAddresses, loadStartReportConfig,
+  normalizeReportConfig, readReportConfig, renderTemplate, validateReportConfig,
+  writeReportConfig,
 } from '../src/report-config.mjs'
 
 test('a missing or corrupt config file falls back to the defaults', async () => {
@@ -75,6 +76,95 @@ test('renderTemplate replaces only the known placeholders', () => {
     '{"u":"http://h/?token=t","x":"{nope}"}',
   )
   assert.equal(renderTemplate('{"u":"{url}"}', {}), '{"u":""}')
+})
+
+test('collectPublishableAddresses 跳过内部网卡与 IPv6，去重并保持顺序', () => {
+  const interfaces = {
+    lo: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
+    wt0: [
+      { address: '100.100.0.4', family: 'IPv4', internal: false },
+      { address: 'fe80::1', family: 'IPv6', internal: false },
+    ],
+    eth0: [{ address: '10.0.0.2', family: 4, internal: false }],
+    eth1: [{ address: '10.0.0.2', family: 'IPv4', internal: false }],
+    down: null,
+  }
+  assert.deepEqual(collectPublishableAddresses(interfaces), ['100.100.0.4', '10.0.0.2'])
+  assert.deepEqual(collectPublishableAddresses(undefined), [])
+  assert.deepEqual(collectPublishableAddresses({}), [])
+})
+
+test('首次启动（文件不存在）写回全部可发布网卡并标记 firstRun', async () => {
+  const writes = []
+  const result = await loadStartReportConfig('/x/report-config.json', {
+    exists: () => false,
+    interfaces: () => ({
+      lo: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
+      eth0: [{ address: '10.0.0.2', family: 'IPv4', internal: false }],
+    }),
+    read: async () => { throw new Error('首次启动不应读文件') },
+    write: async (file, config) => { writes.push([file, config]); return config },
+  })
+  assert.equal(result.firstRun, true)
+  assert.deepEqual(result.config.network.addresses, ['10.0.0.2'])
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0][0], '/x/report-config.json')
+  assert.deepEqual(writes[0][1].network.addresses, ['10.0.0.2'])
+})
+
+test('文件已存在时只读取，不回写也不探测网卡', async () => {
+  const existing = normalizeReportConfig({ network: { addresses: ['10.1.1.1'] } })
+  let writes = 0
+  const result = await loadStartReportConfig('/x/report-config.json', {
+    exists: () => true,
+    interfaces: () => { throw new Error('不应探测网卡') },
+    read: async () => existing,
+    write: async () => { writes += 1 },
+  })
+  assert.equal(result.firstRun, false)
+  assert.deepEqual(result.config, existing)
+  assert.equal(writes, 0)
+})
+
+test('已存在的显式空列表保持为空，不会自动补发', async () => {
+  const empty = normalizeReportConfig({ network: { addresses: [] } })
+  let writes = 0
+  const result = await loadStartReportConfig('/x/report-config.json', {
+    exists: () => true,
+    interfaces: () => ({ eth0: [{ address: '10.0.0.2', family: 'IPv4', internal: false }] }),
+    read: async () => empty,
+    write: async () => { writes += 1 },
+  })
+  assert.equal(result.firstRun, false)
+  assert.deepEqual(result.config.network.addresses, [])
+  assert.equal(writes, 0)
+})
+
+test('loopbackOnly 配置既不自动发布也不回写', async () => {
+  const loopback = normalizeReportConfig({ network: { loopbackOnly: true } })
+  let writes = 0
+  const result = await loadStartReportConfig('/x/report-config.json', {
+    exists: () => true,
+    interfaces: () => ({ eth0: [{ address: '10.0.0.2', family: 'IPv4', internal: false }] }),
+    read: async () => loopback,
+    write: async () => { writes += 1 },
+  })
+  assert.equal(result.config.network.loopbackOnly, true)
+  assert.deepEqual(result.config.network.addresses, [])
+  assert.equal(writes, 0)
+})
+
+test('首次启动没有可发布网卡时写回空列表', async () => {
+  const writes = []
+  const result = await loadStartReportConfig('/x/report-config.json', {
+    exists: () => false,
+    interfaces: () => ({ lo: [{ address: '127.0.0.1', family: 'IPv4', internal: true }] }),
+    read: async () => normalizeReportConfig(null),
+    write: async (file, config) => { writes.push(config); return config },
+  })
+  assert.equal(result.firstRun, true)
+  assert.deepEqual(result.config.network.addresses, [])
+  assert.equal(writes.length, 1)
 })
 
 test('the file is written atomically and round-trips', async () => {

@@ -1,13 +1,33 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { noopNotice, parseArgs, preferredPortFor, renderMenu, statusJson, statusLine, stopNotice, stopResultLine, stopStartLine, switchWithConsent } from '../src/cli.mjs'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { LauncherError } from '../src/errors.mjs'
+import {
+  dispatch, firstRunNotice, noopNotice, parseArgs, preferredPortFor, renderMenu,
+  restartCurrent, runAutostart, runLauncherGenerate, runMenu, startTarget, statusJson,
+  statusLine, stopCurrent, stopNotice, stopResultLine, stopStartLine, switchWithConsent,
+} from '../src/cli.mjs'
+import { normalizeReportConfig, readReportConfig } from '../src/report-config.mjs'
 
 test('parseArgs defaults to menu and accepts --force and --now', () => {
-  assert.deepEqual(parseArgs([]), { command: 'menu', force: false, now: false, json: false })
-  assert.deepEqual(parseArgs(['web', '--force']), { command: 'web', force: true, now: false, json: false })
-  assert.deepEqual(parseArgs(['client']), { command: 'client', force: false, now: false, json: false })
-  assert.deepEqual(parseArgs(['stop', '--now']), { command: 'stop', force: false, now: true, json: false })
+  assert.deepEqual(parseArgs([]), { command: 'menu', action: null, force: false, now: false, json: false })
+  assert.deepEqual(parseArgs(['web', '--force']), { command: 'web', action: null, force: true, now: false, json: false })
+  assert.deepEqual(parseArgs(['client']), { command: 'client', action: null, force: false, now: false, json: false })
+  assert.deepEqual(parseArgs(['stop', '--now']), { command: 'stop', action: null, force: false, now: true, json: false })
   assert.throws(() => parseArgs(['nope']), (e) => e.code === 'bad-args')
+})
+
+test('新命令与动作解析', () => {
+  assert.deepEqual(parseArgs(['restart']), { command: 'restart', action: null, force: false, now: false, json: false })
+  assert.deepEqual(parseArgs(['autostart', 'on']), { command: 'autostart', action: 'on', force: false, now: false, json: false })
+  assert.deepEqual(parseArgs(['autostart', 'off']), { command: 'autostart', action: 'off', force: false, now: false, json: false })
+  assert.deepEqual(parseArgs(['launcher', 'generate', '--json']), { command: 'launcher', action: 'generate', force: false, now: false, json: true })
+  assert.throws(() => parseArgs(['autostart']), (e) => e.code === 'bad-args')
+  assert.throws(() => parseArgs(['autostart', 'maybe']), (e) => e.code === 'bad-args')
+  assert.throws(() => parseArgs(['launcher']), (e) => e.code === 'bad-args')
+  assert.throws(() => parseArgs(['launcher', 'run']), (e) => e.code === 'bad-args')
 })
 
 test('stopNotice warns about unsaved work and offers the immediate mode', () => {
@@ -17,12 +37,25 @@ test('stopNotice warns about unsaved work and offers the immediate mode', () => 
   assert.match(stopNotice('client', true), /立即/)
 })
 
-test('renderMenu lists the four choices', () => {
+test('renderMenu lists eight numbered choices', () => {
   const menu = renderMenu()
-  assert.match(menu, /1\).*客户端/)
-  assert.match(menu, /2\).*Web/)
-  assert.match(menu, /3\).*状态/)
-  assert.match(menu, /4\).*停止/)
+  const expected = [
+    [1, /GUI/],
+    [2, /WEB/],
+    [3, /状态/],
+    [4, /停止/],
+    [5, /重启/],
+    [6, /注册.*自启/],
+    [7, /卸载.*自启/],
+    [8, /退出/],
+  ]
+  for (const [index, pattern] of expected) {
+    const line = menu.split('\n').find((item) => item.trim().startsWith(`${index})`))
+    assert.ok(line, `菜单缺少第 ${index} 项`)
+    assert.match(line, pattern)
+  }
+  assert.match(menu, /选择 \[1-8\]/)
+  assert.doesNotMatch(menu, /9\)/)
 })
 
 test('status can be asked for machine-readable output', () => {
@@ -63,12 +96,21 @@ test('the web shell always prefers the stable 3080 port', () => {
   assert.equal(preferredPortFor('client', null), 3080)
 })
 
-test('statusLine prints the token url so it can be copied later', () => {
+test('statusLine prints the pid and token url so they can be checked later', () => {
+  assert.equal(
+    statusLine({ current: 'web', pid: 222, port: 3080, url: 'http://127.0.0.1:3080/?token=a' }),
+    '当前：web（PID 222）（端口 3080）\n地址：http://127.0.0.1:3080/?token=a',
+  )
   assert.equal(
     statusLine({ current: 'web', port: 3080, url: 'http://127.0.0.1:3080/?token=a' }),
     '当前：web（端口 3080）\n地址：http://127.0.0.1:3080/?token=a',
   )
   assert.equal(statusLine({ current: null, port: null, url: null }), '当前：没有外壳在运行')
+  // 停止后状态里可能残留旧 pid/端口/地址，但已没有外壳在运行，不应再显示。
+  assert.equal(
+    statusLine({ current: null, pid: 222, port: 3080, url: 'http://127.0.0.1:3080/?token=old' }),
+    '当前：没有外壳在运行',
+  )
 })
 
 test('the menu retries a busy switch with force only after confirmation', async () => {
@@ -125,4 +167,336 @@ test('an unrelated failure is not turned into a confirmation prompt', async () =
     (error) => error.code === 'start-failed',
   )
   assert.equal(asked, false)
+})
+
+test('restart 先停止当前外壳，再以同一目标启动', async () => {
+  const calls = []
+  const ctx = { paths: { platform: 'linux' } }
+  const code = await restartCurrent(ctx, {
+    detect: async ({ paths }) => { calls.push(['detect', paths]); return 'client' },
+    stop: async (seen) => { calls.push(['stop', seen]); return 0 },
+    start: async (target, seen) => { calls.push(['start', target, seen]); return 0 },
+  })
+  assert.equal(code, 0)
+  assert.deepEqual(calls, [
+    ['detect', ctx.paths],
+    ['stop', ctx],
+    ['start', 'client', ctx],
+  ])
+})
+
+test('restart 在没有外壳运行时直接启动 web', async () => {
+  const calls = []
+  const ctx = { paths: { platform: 'linux' } }
+  const code = await restartCurrent(ctx, {
+    detect: async () => null,
+    stop: async () => { calls.push('stop') },
+    start: async (target, seen) => { calls.push(['start', target, seen]); return 0 },
+  })
+  assert.equal(code, 0)
+  assert.deepEqual(calls, [['start', 'web', ctx]])
+})
+
+test('restart 在停止失败时返回失败码且不再启动', async () => {
+  const calls = []
+  const code = await restartCurrent({ paths: { platform: 'linux' } }, {
+    detect: async () => 'web',
+    stop: async () => { calls.push('stop'); return 1 },
+    start: async () => { calls.push('start'); return 0 },
+  })
+  assert.equal(code, 1)
+  assert.deepEqual(calls, ['stop'])
+})
+
+test('首次 WEB 启动走新加载器，打印将发布的网卡并把地址交给 startWeb', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-cli-firstrun-'))
+  try {
+    const lines = []
+    const loaded = []
+    const started = []
+    const config = normalizeReportConfig({
+      network: { addresses: ['10.0.0.2', '100.100.0.4'] },
+    })
+    const code = await startTarget('web', {
+      paths: { launcherDir: path.join(dir, 'launcher'), stateFile: path.join(dir, 'state.json') },
+      write: (message) => lines.push(message),
+      readState: async () => ({ port: 3080 }),
+    }, {
+      loadConfig: async (file) => { loaded.push(file); return { config, firstRun: true } },
+      startWebImpl: async (args) => {
+        started.push(args)
+        return { pid: 42, port: args.port, url: 'http://127.0.0.1:3080/?token=t' }
+      },
+      switchShell: async (seen, deps) => {
+        await deps.startWeb({ port: 3080 })
+        return { switched: false, current: null }
+      },
+    })
+    assert.equal(code, 0)
+    assert.deepEqual(loaded, [path.join(dir, 'launcher', 'report-config.json')])
+    assert.equal(started.length, 1)
+    assert.deepEqual(started[0].addresses, ['10.0.0.2', '100.100.0.4'])
+    assert.match(lines[0], /首次启动：将发布到网卡 10\.0\.0\.2、100\.100\.0\.4/)
+    assert.match(lines[0], /可在 Web 配置页收窄/)
+    assert.match(lines[0], /只在可信网络发布/)
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('首次启动只监听回环时给出对应提示且不发布地址', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-cli-loopback-'))
+  try {
+    const lines = []
+    const started = []
+    const code = await startTarget('web', {
+      paths: { launcherDir: path.join(dir, 'launcher'), stateFile: path.join(dir, 'state.json') },
+      write: (message) => lines.push(message),
+      readState: async () => ({ port: 3080 }),
+    }, {
+      loadConfig: async () => ({
+        config: normalizeReportConfig({ network: { addresses: ['10.0.0.2'], loopbackOnly: true } }),
+        firstRun: true,
+      }),
+      startWebImpl: async (args) => {
+        started.push(args)
+        return { pid: 42, port: args.port, url: 'http://127.0.0.1:3080/?token=t' }
+      },
+      switchShell: async (seen, deps) => {
+        await deps.startWeb({ port: 3080 })
+        return { switched: false, current: null }
+      },
+    })
+    assert.equal(code, 0)
+    assert.equal(lines[0], '首次启动：已选择仅回环，仅监听 127.0.0.1。')
+    assert.deepEqual(started[0].addresses, [])
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('client 启动走 readReportConfig：不调首次加载器、不写配置、不打印提示', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-cli-client-'))
+  try {
+    const file = path.join(dir, 'report-config.json')
+    const lines = []
+    const reads = []
+    const code = await startTarget('client', {
+      paths: { launcherDir: dir, stateFile: path.join(dir, 'state.json') },
+      write: (message) => lines.push(message),
+      readState: async () => ({ port: 14730 }),
+    }, {
+      loadConfig: async () => { throw new Error('client 启动不应调用 loadStartReportConfig') },
+      readConfig: async (target) => {
+        reads.push(target)
+        return readReportConfig(target)
+      },
+      switchShell: async () => ({ switched: false, current: null }),
+    })
+    assert.equal(code, 0)
+    assert.deepEqual(reads, [file])
+    assert.deepEqual(lines, [])
+    // 首次自动发布只属于 WEB：GUI 启动不得抢先写出网卡快照。
+    await assert.rejects(fs.access(file))
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('非首次启动不再打印发布提示', async () => {
+  const lines = []
+  const code = await startTarget('web', {
+    paths: { launcherDir: '/x/launcher', stateFile: '/unused/state.json' },
+    write: (message) => lines.push(message),
+    readState: async () => ({ port: 3080 }),
+  }, {
+    loadConfig: async () => ({ config: normalizeReportConfig(null), firstRun: false }),
+    switchShell: async () => ({ switched: false, current: null }),
+  })
+  assert.equal(code, 0)
+  assert.deepEqual(lines, [])
+})
+
+test('firstRunNotice 在 loopbackOnly 时忽略残留地址', () => {
+  assert.equal(
+    firstRunNotice(normalizeReportConfig({ network: { addresses: ['10.0.0.2'], loopbackOnly: true } })),
+    '首次启动：已选择仅回环，仅监听 127.0.0.1。',
+  )
+})
+
+test('menu 循环依次分发，直到 exit 结束', async () => {
+  const choices = ['status', 'restart', 'exit']
+  const calls = []
+  const ctx = {}
+  const code = await runMenu(ctx, {
+    prompt: async () => choices.shift(),
+    route: async (choice, seen) => { calls.push([choice, seen]); return 0 },
+  })
+  assert.equal(code, 0)
+  assert.deepEqual(calls, [['status', ctx], ['restart', ctx]])
+})
+
+test('menu 在分发返回非零码时结束循环', async () => {
+  const calls = []
+  const code = await runMenu({}, {
+    prompt: async () => 'stop',
+    route: async (choice) => { calls.push(choice); return 1 },
+  })
+  assert.equal(code, 1)
+  assert.deepEqual(calls, ['stop'])
+})
+
+test('menu 动作抛出 LauncherError 时打印原因并继续循环', async () => {
+  const choices = ['client', 'status', 'exit']
+  const calls = []
+  const lines = []
+  const ctx = { write: (message) => lines.push(message), readState: async () => ({}) }
+  const code = await runMenu(ctx, {
+    prompt: async () => choices.shift(),
+    route: async (choice) => {
+      calls.push(choice)
+      if (choice === 'client') {
+        throw new LauncherError('gui-unavailable', '当前环境没有图形会话（DISPLAY），无法启动桌面客户端')
+      }
+      return 0
+    },
+  })
+  assert.equal(code, 0)
+  assert.deepEqual(calls, ['client', 'status'])
+  assert.equal(lines.length, 1)
+  assert.match(lines[0], /没有图形会话/)
+})
+
+test('停止后清理状态里的旧端口、token 地址与进程号', async () => {
+  const writes = []
+  const state = {
+    mode: 'web', pid: 222, shellPid: 99, port: 3080,
+    url: 'http://127.0.0.1:3080/?token=old', relayPid: 30, startedAt: 't0',
+  }
+  const code = await stopCurrent({
+    paths: { stateFile: '/x/state.json' },
+    write: () => {},
+    now: false,
+    readState: async () => state,
+  }, {
+    detect: async () => 'web',
+    stop: async () => ({ current: 'web', killed: [20, 30] }),
+    writeStateImpl: async (file, next) => { writes.push([file, next]) },
+  })
+  assert.equal(code, 0)
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0][0], '/x/state.json')
+  assert.equal(writes[0][1].mode, 'web')
+  assert.equal(writes[0][1].port, null)
+  assert.equal(writes[0][1].url, null)
+  // 进程号同样失效：残留 pid/relay 会让后续切换误用旧进程。
+  assert.equal(writes[0][1].pid, null)
+  assert.equal(writes[0][1].shellPid, null)
+  assert.equal(writes[0][1].relayPid, null)
+  assert.equal(typeof writes[0][1].stoppedAt, 'string')
+})
+
+test('菜单每次分发前重读状态，启动 WEB 后状态显示新端口与地址', async () => {
+  const oldState = { mode: null }
+  const newState = {
+    mode: 'web', pid: 222, port: 3097, url: 'http://127.0.0.1:3097/?token=fresh',
+  }
+  let reads = 0
+  const readState = async () => {
+    reads += 1
+    return reads === 1 ? oldState : newState
+  }
+  const choices = ['web', 'status', 'exit']
+  const lines = []
+  const seen = []
+  const ctx = {
+    paths: { platform: 'linux', stateFile: '/unused/state.json' },
+    state: oldState,
+    readState,
+    write: (message) => lines.push(message),
+  }
+  const code = await runMenu(ctx, {
+    prompt: async () => choices.shift(),
+    route: async (choice, current) => {
+      seen.push([choice, current.state])
+      // 模拟 WEB 已启动并改写状态文件；状态显示必须基于重读后的快照。
+      if (choice === 'status') {
+        current.write(statusLine({ current: 'web', port: current.state.port, url: current.state.url }))
+      }
+      return 0
+    },
+  })
+  assert.equal(code, 0)
+  assert.equal(reads, 2) // 两个分发动作各重读一次；exit 不分发、不重读
+  assert.deepEqual(seen, [['web', oldState], ['status', newState]])
+  assert.match(lines[0], /当前：web/)
+  assert.match(lines[0], /端口 3097/)
+  assert.match(lines[0], /token=fresh/)
+})
+
+test('autostart on 注册，dispatch 的 autostart-off 负责卸载', async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-cli-autostart-'))
+  const originalHome = process.env.HOME
+  process.env.HOME = home
+  try {
+    const lines = []
+    const ctx = {
+      paths: { platform: 'linux', launcherScript: path.posix.join(home, 'dsh-start.sh') },
+      write: (message) => lines.push(message),
+    }
+    assert.equal(await runAutostart('on', ctx), 0)
+    assert.equal(lines[0], '已注册开机自启（WEB）')
+    const file = path.posix.join(home, '.config', 'autostart', 'dsh-shell-switch-web.desktop')
+    assert.match(await fs.readFile(file, 'utf8'), /dsh-start\.sh web/)
+    assert.equal(await dispatch('autostart-off', ctx), 0)
+    assert.equal(lines[1], '已卸载开机自启（WEB）')
+    await assert.rejects(fs.access(file))
+  } finally {
+    if (originalHome === undefined) delete process.env.HOME
+    else process.env.HOME = originalHome
+    await fs.rm(home, { recursive: true, force: true })
+  }
+})
+
+test('launcher generate 写入 Linux 启动器并输出路径', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-cli-launcher-'))
+  try {
+    const file = path.join(dir, 'nested', 'dsh-start.sh')
+    const pluginRoot = path.resolve(import.meta.dirname, '..')
+    const lines = []
+    const ctx = {
+      paths: {
+        platform: 'linux', mode: 'deb', jsRuntime: '/usr/bin/node', sourceRoot: '', launcherScript: file,
+      },
+      write: (message) => lines.push(message),
+    }
+    assert.equal(await runLauncherGenerate(ctx), 0)
+    assert.equal(lines[0], `已生成启动器：${file}`)
+    const content = await fs.readFile(file, 'utf8')
+    assert.match(content, /^#!\/bin\/sh/)
+    assert.ok(content.includes(`PLUGIN_DIR='${pluginRoot}'`))
+    assert.ok(content.includes("DSH_MODE='deb'"))
+    assert.ok(content.includes("JS_RUNTIME='/usr/bin/node'"))
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('launcher generate 在 Windows 平台写出批处理', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-cli-launcher-win-'))
+  try {
+    const file = path.join(dir, 'dsh-start.cmd')
+    const ctx = {
+      paths: {
+        platform: 'win32', mode: 'app', jsRuntime: 'C:\\node\\node.exe', sourceRoot: '', launcherScript: file,
+      },
+      write: () => {},
+    }
+    assert.equal(await runLauncherGenerate(ctx), 0)
+    const content = await fs.readFile(file, 'utf8')
+    assert.ok(content.startsWith('@echo off\r\n'))
+    assert.ok(content.includes('set "DSH_MODE=app"'))
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true })
+  }
 })

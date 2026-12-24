@@ -1,5 +1,6 @@
 import { assertInstalled, resolvePaths } from '../src/paths.mjs'
 import { detectCurrent } from '../src/launcher.mjs'
+import { dshCommand } from './dsh-command.mjs'
 import { runCli } from './run-cli.mjs'
 
 /**
@@ -15,10 +16,11 @@ export async function uninstall({
   if (current !== null) {
     throw new Error('请先关闭桌面客户端与 Web 外壳，再卸载插件')
   }
-  const removed = await run(paths.exe, [
-    '--expose-internals', paths.cliJs,
+  const cli = dshCommand(paths)
+  const removed = await run(cli.command, [
+    ...cli.prefix,
     'plugin', '--profile', 'desktop', 'remove', 'dsh-shell-switch',
-  ])
+  ], { env: cli.env, cwd: cli.cwd })
   if (removed.code !== 0) throw new Error(`卸载失败（退出码 ${removed.code}）`)
   return true
 }

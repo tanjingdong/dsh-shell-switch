@@ -1,16 +1,32 @@
 import { spawn } from 'node:child_process'
 import { LauncherError } from './errors.mjs'
-import {
-  collectDescendants, isCriticalProcess, isDesktopHost, isElectronShell, isRelayProcess,
-  isWebHost, killTree, listListeningPorts, listProcesses,
-} from './procs.mjs'
+import { createProcessTools } from './platform.mjs'
+import { isCriticalProcess } from './procs.mjs'
+import { buildGuiInvocation } from './webinvoke.mjs'
+
+// 默认进程工具按宿主平台选择：Linux 上不再调用 PowerShell/taskkill。
+const DEFAULT_TOOLS = createProcessTools()
+
+/**
+ * 接线自检：DEFAULT_TOOLS 是否与指定平台（默认宿主平台）的选择结果一致。
+ * 只比较函数身份；Linux 宿主上传入 'linux' 可证明没有沿用 Windows 实现。
+ */
+export function linuxToolsWired({ platform = process.platform } = {}) {
+  const tools = createProcessTools({ platform })
+  return Object.keys(DEFAULT_TOOLS).every((key) => tools[key] === DEFAULT_TOOLS[key])
+}
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 /** Which shell currently owns the desktop profile, if any. */
-export async function detectCurrent({ paths, list = listProcesses } = {}) {
+export async function detectCurrent({
+  paths,
+  list = DEFAULT_TOOLS.listProcesses,
+  isDesktopHost = DEFAULT_TOOLS.isDesktopHost,
+  isWebHost = DEFAULT_TOOLS.isWebHost,
+} = {}) {
   let processes
   try {
     processes = await list()
@@ -52,8 +68,15 @@ export async function fetchBusy({ port, fetchImpl = globalThis.fetch, timeoutMs 
  * `taskkill /T` would kill the switch halfway through.
  */
 export async function stopShell({
-  current, paths, list = listProcesses, kill = killTree, timeoutMs = 10000,
+  current, paths,
+  list = DEFAULT_TOOLS.listProcesses,
+  kill = DEFAULT_TOOLS.killTree,
+  timeoutMs = 10000,
   protect = [process.pid],
+  isDesktopHost = DEFAULT_TOOLS.isDesktopHost,
+  isWebHost = DEFAULT_TOOLS.isWebHost,
+  isElectronShell = DEFAULT_TOOLS.isElectronShell,
+  collectDescendants = DEFAULT_TOOLS.collectDescendants,
 }) {
   const processes = await list()
   const targets = current === 'client'
@@ -103,7 +126,12 @@ export async function stopShell({
 
 /** Poll until the desktop host exists and owns a listening port. */
 export async function waitForClient({
-  paths, list = listProcesses, ports = listListeningPorts, timeoutMs = 20000, intervalMs = 500,
+  paths,
+  list = DEFAULT_TOOLS.listProcesses,
+  ports = DEFAULT_TOOLS.listListeningPorts,
+  isDesktopHost = DEFAULT_TOOLS.isDesktopHost,
+  timeoutMs = 20000,
+  intervalMs = 500,
 } = {}) {
   const deadline = Date.now() + timeoutMs
   do {
@@ -127,11 +155,14 @@ export async function waitForClient({
  * Start the Electron window. `ELECTRON_RUN_AS_NODE` is stripped: when a web
  * host spawned the launcher it inherits that flag, and passing it on makes the
  * app start as node, print nothing, and exit — no window, no host.
+ * 启动命令由 buildGuiInvocation 生成；源码模式会抛出
+ * LauncherError('gui-unsupported')，由上层给出中文提示。
  */
 export function spawnShell({ paths, spawnImpl = spawn, env = process.env } = {}) {
+  const invocation = buildGuiInvocation({ paths })
   const clean = { ...env }
   delete clean.ELECTRON_RUN_AS_NODE
-  const child = spawnImpl(paths.exe, [], {
+  const child = spawnImpl(invocation.command, invocation.args, {
     detached: true,
     stdio: 'ignore',
     windowsHide: false,
@@ -157,12 +188,31 @@ export async function startClient({ paths, spawnShell: spawnImpl = spawnShell, w
  */
 export async function switchTo(target, deps) {
   const {
-    paths, force = false, log = () => {}, list = listProcesses, kill = killTree,
+    paths, force = false, log = () => {},
+    list = DEFAULT_TOOLS.listProcesses,
+    kill = DEFAULT_TOOLS.killTree,
+    isDesktopHost = DEFAULT_TOOLS.isDesktopHost,
+    isWebHost = DEFAULT_TOOLS.isWebHost,
+    isElectronShell = DEFAULT_TOOLS.isElectronShell,
+    collectDescendants = DEFAULT_TOOLS.collectDescendants,
     prepare = async () => {}, startWeb, startClient, busyProbe = fetchBusy, port,
     pickPort, relayPid,
   } = deps
 
-  const current = await detectCurrent({ paths, list })
+  // GUI 可用性预检必须在读取/结束当前外壳之前完成：源码模式没有可直接
+  // 启动的入口，headless Linux 会话也起不来窗口。若等到 stopShell 之后才
+  // 发现，会先停掉正在运行的 WEB，再连续 3 次启动失败，留下无外壳可用的
+  // 状态。复用 buildGuiInvocation，错误码与提示和真正启动时保持一致。
+  if (target === 'client') {
+    try {
+      buildGuiInvocation({ paths })
+    } catch (error) {
+      if (error instanceof LauncherError) throw error
+      throw new LauncherError('gui-unavailable', `无法启动桌面客户端：${error?.message ?? error}`)
+    }
+  }
+
+  const current = await detectCurrent({ paths, list, isDesktopHost, isWebHost })
   if (current === target) return { switched: false, current }
 
   await prepare()
@@ -175,7 +225,10 @@ export async function switchTo(target, deps) {
     if (busy === null && !force) {
       throw new LauncherError('busy-unconfirmed', '无法确认当前是否空闲（状态接口不可用）；确认后加 --force')
     }
-    await stopShell({ current, paths, list, kill })
+    await stopShell({
+      current, paths, list, kill,
+      isDesktopHost, isWebHost, isElectronShell, collectDescendants,
+    })
     if (relayPid) {
       // The relay of the shell we are leaving would keep the LAN ports bound
       // to a dead port; it holds no user data, so there is nothing to wait for.
@@ -210,13 +263,24 @@ export async function switchTo(target, deps) {
  * pid recording existed still gets stopped.
  */
 export async function stopEverything({
-  paths, state, current, list = listProcesses, kill = killTree, timeoutMs = 10000,
+  paths, state, current,
+  list = DEFAULT_TOOLS.listProcesses,
+  kill = DEFAULT_TOOLS.killTree,
+  timeoutMs = 10000,
+  isDesktopHost = DEFAULT_TOOLS.isDesktopHost,
+  isWebHost = DEFAULT_TOOLS.isWebHost,
+  isElectronShell = DEFAULT_TOOLS.isElectronShell,
+  isRelayProcess = DEFAULT_TOOLS.isRelayProcess,
+  collectDescendants = DEFAULT_TOOLS.collectDescendants,
 }) {
   const processes = await list()
   const cached = async () => processes
-  const running = current ?? await detectCurrent({ paths, list: cached })
+  const running = current ?? await detectCurrent({ paths, list: cached, isDesktopHost, isWebHost })
   const killed = running
-    ? await stopShell({ current: running, paths, list: cached, kill, timeoutMs })
+    ? await stopShell({
+      current: running, paths, list: cached, kill, timeoutMs,
+      isDesktopHost, isWebHost, isElectronShell, collectDescendants,
+    })
     : []
 
   // A relay can outlive its state record: a failed switch, or a launcher that
@@ -242,7 +306,13 @@ export async function stopEverything({
  * The port the running shell listens on. The desktop client does not always
  * have a recorded port, so ask its host process for one.
  */
-export async function currentHostPort({ paths, state, list = listProcesses, ports = listListeningPorts }) {
+export async function currentHostPort({
+  paths, state,
+  list = DEFAULT_TOOLS.listProcesses,
+  ports = DEFAULT_TOOLS.listListeningPorts,
+  isDesktopHost = DEFAULT_TOOLS.isDesktopHost,
+  isWebHost = DEFAULT_TOOLS.isWebHost,
+}) {
   if (state?.port) return state.port
   try {
     const processes = await list()
@@ -258,7 +328,12 @@ export async function currentHostPort({ paths, state, list = listProcesses, port
 }
 
 /** Report what is running right now. */
-export async function status({ paths, list = listProcesses, state }) {
-  const current = await detectCurrent({ paths, list })
+export async function status({
+  paths, state,
+  list = DEFAULT_TOOLS.listProcesses,
+  isDesktopHost = DEFAULT_TOOLS.isDesktopHost,
+  isWebHost = DEFAULT_TOOLS.isWebHost,
+}) {
+  const current = await detectCurrent({ paths, list, isDesktopHost, isWebHost })
   return { current, pid: state?.pid ?? null, port: state?.port ?? null, url: state?.url ?? null }
 }

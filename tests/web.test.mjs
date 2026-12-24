@@ -7,6 +7,7 @@ import {
   buildWebArgs, copyToClipboard, extractTokenUrl, showUrlDialog, spawnWebHost, waitForToken,
   waitReady, startWeb, stopWeb,
 } from '../src/web.mjs'
+import { buildWebInvocation } from '../src/webinvoke.mjs'
 
 const OK_LOG = 'dsh web: http://127.0.0.1:3080/?token=abc'
 const readLogWith = (text) => () => text
@@ -61,15 +62,23 @@ test('the host is spawned detached with its output in a file', () => {
     calls.push({ file, args, options })
     return { pid: 5, unref: () => { calls[0].unrefed = true } }
   }
+  const invocation = {
+    command: 'e.exe',
+    args: ['--expose-internals', 'cli.js', 'web', '--port', '3080'],
+    cwd: '/work/dsh',
+    env: { PATH: '/bin' },
+  }
   spawnWebHost({
-    paths: { exe: 'e.exe', cliJs: 'cli.js' },
-    args: ['web', '--port', '3080'],
+    invocation,
     logFile: join(tmpdir(), 'dsh-host-test.log'),
     spawnImpl,
   })
   const [call] = calls
-  assert.equal(call.file, 'e.exe')
-  assert.deepEqual(call.args.slice(0, 3), ['--expose-internals', 'cli.js', 'web'])
+  assert.equal(call.file, invocation.command)
+  assert.deepEqual(call.args, invocation.args)
+  // The invocation's own cwd/env reach the child unchanged.
+  assert.equal(call.options.cwd, invocation.cwd)
+  assert.deepEqual(call.options.env, invocation.env)
   assert.equal(call.options.stdio[0], 'ignore')
   // A numeric fd means the child owns a file handle; a pipe would die with us.
   assert.equal(typeof call.options.stdio[1], 'number')
@@ -77,7 +86,6 @@ test('the host is spawned detached with its output in a file', () => {
   // Detached: a non-detached child is killed when the launcher exits.
   assert.equal(call.options.detached, true)
   assert.equal(call.unrefed, true)
-  assert.equal(call.options.env.ELECTRON_RUN_AS_NODE, '1')
 })
 
 test('waitForToken reads the url out of the host log', async () => {
@@ -102,9 +110,10 @@ test('startWeb records the pid before waiting, then relays (the report opens the
   const order = []
   let relayArgs = null
   let spawnOptions = null
+  const paths = { cliJs: 'c', exe: 'e', logDir: join(tmpdir(), 'dsh-host-logs') }
   const child = fakeChild()
   const result = await startWeb({
-    paths: { cliJs: 'c', exe: 'e', logDir: join(tmpdir(), 'dsh-host-logs') },
+    paths,
     port: 3080,
     addresses: ['1.2.3.4'],
     spawnProcess: (options) => { spawnOptions = options; return child },
@@ -119,6 +128,13 @@ test('startWeb records the pid before waiting, then relays (the report opens the
   assert.equal(relayArgs.targetPort, 3080)
   assert.deepEqual(relayArgs.addresses, ['1.2.3.4'])
   assert.match(String(spawnOptions.logFile), /web-host-3080\.log$/)
+  // Production passes the invocation built from the fixture paths, not the
+  // legacy { paths, args } shape.
+  const expected = buildWebInvocation({ paths, port: 3080, addresses: ['1.2.3.4'] })
+  assert.equal(spawnOptions.invocation.command, expected.command)
+  assert.deepEqual(spawnOptions.invocation.args, expected.args)
+  assert.ok(spawnOptions.invocation.args.includes('web'))
+  assert.ok(spawnOptions.invocation.args.includes('--port'))
   assert.deepEqual(order, ['spawn:123', 'wait', 'relay'])
 })
 

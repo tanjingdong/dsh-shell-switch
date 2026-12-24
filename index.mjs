@@ -38,12 +38,20 @@ export function resolveNodeBinary({ env = process.env, exists = fs.existsSync } 
 }
 
 /**
+ * 启动器子进程的环境：deb/app 模式复用应用内置 Node，需要 ELECTRON_RUN_AS_NODE；
+ * 源码模式的普通 node 不需要该标记。
+ */
+export function launcherEnv(paths, env = process.env) {
+  return { ...env, ...(paths?.mode === 'source' ? {} : { ELECTRON_RUN_AS_NODE: '1' }) }
+}
+
+/**
  * Spawn the launcher detached so it survives this host being closed. A spawn
  * failure used to vanish; it now lands in the launcher log with a manual
  * command the user can run.
  */
 export function createLauncherSpawner({
-  spawnFn = spawn, nodeBinary = 'node', cwd = LAUNCHER_CWD, log = () => {},
+  spawnFn = spawn, nodeBinary = 'node', cwd = LAUNCHER_CWD, env = process.env, log = () => {},
 } = {}) {
   return (target) => {
     const child = spawnFn(nodeBinary, [LAUNCHER_CLI, target, '--force'], {
@@ -51,6 +59,7 @@ export function createLauncherSpawner({
       stdio: 'ignore',
       windowsHide: true,
       cwd,
+      env,
     })
     child.on?.('error', (error) => {
       log(`[switch] 无法启动切换器（${nodeBinary}）：${error?.message ?? error}。可手动运行 dsh-switch ${target}`)
@@ -136,7 +145,9 @@ export function apply(ctx) {
   const paths = resolvePaths()
   const logger = createLogger({ paths })
   const spawnLauncher = createLauncherSpawner({
-    nodeBinary: resolveNodeBinary(),
+    // Linux 的 resolvePaths 提供 jsRuntime（deb 为应用可执行文件）；Windows 回退到原解析逻辑。
+    nodeBinary: paths.jsRuntime ?? resolveNodeBinary(),
+    env: launcherEnv(paths),
     log: logger.log,
   })
   const routes = createHandoffRoutes({

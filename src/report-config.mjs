@@ -1,4 +1,6 @@
+import { existsSync } from 'node:fs'
 import fs from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 
 export const DEFAULT_REPORT_CONFIG = {
@@ -93,6 +95,48 @@ export function validateReportConfig(config) {
     }
   }
   return problems
+}
+
+/**
+ * 当前可发布的 IPv4 地址：跳过内部（回环）网卡，去重并保持发现顺序。
+ * 输入即 os.networkInterfaces() 的返回值；family 兼容 'IPv4' 与数字 4。
+ */
+export function collectPublishableAddresses(interfaces) {
+  const seen = new Set()
+  const addresses = []
+  const groups = interfaces && typeof interfaces === 'object' ? interfaces : {}
+  for (const entries of Object.values(groups)) {
+    for (const entry of Array.isArray(entries) ? entries : []) {
+      if (!entry || entry.internal) continue
+      if (entry.family !== 'IPv4' && entry.family !== 4) continue
+      const address = String(entry.address ?? '').trim()
+      if (!address || seen.has(address)) continue
+      seen.add(address)
+      addresses.push(address)
+    }
+  }
+  return addresses
+}
+
+/**
+ * 启动时读取配置。文件不存在视为首次启动：按当前网卡生成发布列表并落盘，
+ * 之后每次启动都尊重文件内容——哪怕是显式的空列表，也不再自动发布。
+ */
+export async function loadStartReportConfig(file, {
+  exists = existsSync,
+  interfaces = os.networkInterfaces,
+  read = readReportConfig,
+  write = writeReportConfig,
+} = {}) {
+  if (exists(file)) {
+    return { config: await read(file), firstRun: false }
+  }
+  const config = normalizeReportConfig(null)
+  if (!config.network.loopbackOnly) {
+    config.network.addresses = collectPublishableAddresses(interfaces())
+  }
+  await write(file, config)
+  return { config, firstRun: true }
 }
 
 /** Missing or corrupt reads as the defaults, never as an error. */

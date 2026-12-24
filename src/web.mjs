@@ -4,10 +4,14 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { LauncherError } from './errors.mjs'
+import { createProcessTools } from './platform.mjs'
 import { probePort } from './ports.mjs'
-import { killTree } from './procs.mjs'
+import { buildWebInvocation } from './webinvoke.mjs'
 
 const RELAY_SCRIPT = fileURLToPath(new URL('./relay.mjs', import.meta.url))
+
+// 结束进程的默认实现按宿主平台选择（Linux 不再调用 taskkill）。
+const DEFAULT_TOOLS = createProcessTools()
 
 /** CLI arguments for the web profile, one trusted host per extra address. */
 export function buildWebArgs({ port, addresses = [], host = '127.0.0.1' }) {
@@ -51,14 +55,16 @@ export async function waitReady({
  * pipe. The launcher exits as soon as the switch is done: on Windows a
  * non-detached child is taken down with its parent, and a pipe would close
  * with the launcher too, so the host would die right after being reported up.
+ * 启动形式由 buildWebInvocation 生成的 invocation 描述。
  */
-export function spawnWebHost({ paths, args, logFile, spawnImpl = spawn, env = process.env }) {
+export function spawnWebHost({ invocation, logFile, spawnImpl = spawn }) {
   // Truncate: a reused port must not leave an old token url behind for
   // waitForToken to hand to the browser.
   const out = logFile ? fs.openSync(logFile, 'w') : 'ignore'
   try {
-    const child = spawnImpl(paths.exe, ['--expose-internals', paths.cliJs, ...args], {
-      env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
+    const child = spawnImpl(invocation.command, invocation.args, {
+      cwd: invocation.cwd,
+      env: invocation.env,
       windowsHide: true,
       detached: true,
       stdio: ['ignore', out, out],
@@ -169,12 +175,12 @@ export function showUrlDialog({ url, spawnProcess = spawn, env = process.env, lo
  */
 export async function startWeb({
   paths, port, addresses = [], logFile, spawnProcess = spawnWebHost, wait = waitReady,
-  readLog, spawnRelay = defaultSpawnRelay, kill = killTree,
+  readLog, spawnRelay = defaultSpawnRelay, kill = DEFAULT_TOOLS.killTree,
   onSpawn = async () => {}, notifyUrl = async () => {}, tokenTimeoutMs = 15000, log = () => {},
 }) {
   const webLog = logFile ?? path.join(paths.logDir ?? os.tmpdir(), `web-host-${port}.log`)
-  const args = buildWebArgs({ port, addresses })
-  const child = spawnProcess({ paths, args, logFile: webLog })
+  const invocation = buildWebInvocation({ paths, port, addresses })
+  const child = spawnProcess({ invocation, logFile: webLog })
   let relayPid = null
   const failed = new Promise((resolve) => child.once('error', (error) => resolve({ error })))
 
@@ -208,7 +214,7 @@ export async function startWeb({
 }
 
 /** Stop the host: the relay first, then the host process tree. */
-export async function stopWeb({ relayPid, pid, kill = killTree }) {
+export async function stopWeb({ relayPid, pid, kill = DEFAULT_TOOLS.killTree }) {
   const result = { killed: true, forced: false }
   if (relayPid) await kill(relayPid, { force: true }).catch(() => {})
   if (pid) return await kill(pid, { force: true })

@@ -45,3 +45,20 @@ test('the wizard is plain JavaScript and downloads nothing', () => {
     assert.ok(code.includes(expected), `wizard must mention ${expected}`)
   }
 })
+
+test('Linux 入口脚本按优先级选择运行时', () => {
+  for (const [name, mode] of [['setup/install.sh', ''], ['setup/uninstall.sh', '--uninstall']]) {
+    const text = textOf(name)
+    assert.match(text, /DSH_SWITCH_NODE/)
+    assert.match(text, /\/opt\/deepseek-harness\/deepseek-harness/)
+    assert.match(text, /ELECTRON_RUN_AS_NODE=1/)
+    assert.match(text, /setup\/wizard\.mjs|wizard\.mjs/)
+    if (mode) assert.ok(text.includes(mode))
+  }
+})
+
+test('package.json 声明双平台与 1.1.0', () => {
+  const pkg = JSON.parse(textOf('package.json'))
+  assert.deepEqual(pkg.os, ['win32', 'linux'])
+  assert.equal(pkg.version, '1.1.0')
+})

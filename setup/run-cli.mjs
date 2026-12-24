@@ -1,15 +1,17 @@
 import { spawn } from 'node:child_process'
 
 /**
- * Run the DSH CLI, capturing stdout so callers can inspect a dump. The app
- * executable is the only CLI entry the desktop build ships, so every setup
- * step goes through it with ELECTRON_RUN_AS_NODE set.
+ * Run the DSH CLI, capturing stdout so callers can inspect a dump.
+ * 程序、固定前缀参数与 env 由 setup/dsh-command.mjs 统一给出，
+ * 源码模式（node + tsx）与应用/deb 模式（Electron as Node）共用此执行器。
+ * cwd 可选：源码模式需在 DSH 仓库根目录运行，才能解析 tsx/esm。
  */
-export function runCli(file, args, { spawnFn = spawn, env = process.env } = {}) {
+export function runCli(file, args, { spawnFn = spawn, env = process.env, cwd } = {}) {
   return new Promise((resolve) => {
     let stdout = ''
     const child = spawnFn(file, args, {
-      env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
+      env,
+      cwd,
       stdio: ['ignore', 'pipe', 'inherit'],
       windowsHide: true,
     })
