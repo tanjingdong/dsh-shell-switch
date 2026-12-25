@@ -1,10 +1,11 @@
-# dsh-shell-switch
+# dsh-shell-tools
 
 > 当前版本：**V1.4.0** · 支持 Windows 10/11 与 Linux（银河麒麟 V10）· [The Unlicense](LICENSE)
+> 仓库名为 `dsh-shell-tools`；插件包名、插件 ID 及已有安装仍保留 `dsh-shell-switch`，已有安装无需迁移。
 
 DSH 的桌面客户端和网页端，是运行在同一个服务上的两套不同的壳。本项目让你可以方便地在两者之间切换，并且**共享同一套 profile 与资源**——于是你可以随时在桌面上干完活、切到浏览器里继续（进而实现远程操控）。
 
-仓库：<https://github.com/tanjingdong/dsh-shell-switch>
+仓库：<https://github.com/tanjingdong/dsh-shell-tools>
 
 ## 它解决什么问题
 
@@ -36,20 +37,20 @@ DSH 的桌面客户端和 Web 版默认各用一套 profile，插件、设置、
 
 ### 第 1 步：下载
 
-打开 <https://github.com/tanjingdong/dsh-shell-switch/releases/latest>，在 **Assets** 里点 **Source code (zip)**。
+打开 <https://github.com/tanjingdong/dsh-shell-tools/releases/latest>，在 **Assets** 里点 **Source code (zip)**。
 不要选 `tar.gz`——Windows 自带解压不认这个格式。
 
 如果 Windows 提示"文件来自其他计算机，可能被阻止"，先右键那个 zip → 属性 → 勾选**解除锁定**，再解压。
 
 ### 第 2 步：解压到固定位置
 
-解压后会得到一个 `dsh-shell-switch-<版本号>` 这样的目录。把它放到一个以后不会随手删的地方，例如：
+解压后会得到一个 `dsh-shell-tools-<版本号>` 这样的目录。把它放到一个以后不会随手删的地方，例如：
 
 ```
-%USERPROFILE%\dsh-shell-switch
+%USERPROFILE%\dsh-shell-tools
 ```
 
-也就是 `C:\Users\你的用户名\dsh-shell-switch`。
+也就是 `C:\Users\你的用户名\dsh-shell-tools`。
 
 **这个目录就是插件的安装位置，以后不能移动、改名或删除**——插件是以 `link:` 方式注册到 profile 的，路径一变插件就失效。
 
@@ -80,7 +81,7 @@ DSH 的桌面客户端和 Web 版默认各用一套 profile，插件、设置、
 
 安装完成：
   DSH 位置：C:\Users\<你>\AppData\Local\Programs\DeepSeek Harness\DeepSeek Harness.exe
-  插件目录：C:\Users\<你>\dsh-shell-switch
+  插件目录：C:\Users\<你>\dsh-shell-tools
   启动器：C:\Users\<你>\.dsh\launcher\dsh-start.cmd
   入口：桌面快捷方式 C:\Users\<你>\Desktop\DSH 外壳切换.lnk
   联接：已建立（备份：C:\Users\<你>\.dsh\profiles\web.bak-<时间戳>）

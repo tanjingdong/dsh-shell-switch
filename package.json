@@ -50,11 +50,11 @@
   "license": "Unlicense",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/tanjingdong/dsh-shell-switch.git"
+    "url": "git+https://github.com/tanjingdong/dsh-shell-tools.git"
   },
-  "homepage": "https://github.com/tanjingdong/dsh-shell-switch#readme",
+  "homepage": "https://github.com/tanjingdong/dsh-shell-tools#readme",
   "bugs": {
-    "url": "https://github.com/tanjingdong/dsh-shell-switch/issues"
+    "url": "https://github.com/tanjingdong/dsh-shell-tools/issues"
   },
   "publishConfig": {
     "access": "public"
