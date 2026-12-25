@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto'
 
 export const CHANNEL_ROUTE_PATHS = [
-  '/dsh-switch/channel/state',
-  '/dsh-switch/channel/answer',
-  '/dsh-switch/channel/cancel',
-  '/dsh-switch/channel/config',
-  '/dsh-switch/channel/recent',
-  '/dsh-switch/channel/cache',
-  '/dsh-switch/channel/cache/delete',
+  '/dsh-tools/channel/state',
+  '/dsh-tools/channel/answer',
+  '/dsh-tools/channel/cancel',
+  '/dsh-tools/channel/config',
+  '/dsh-tools/channel/recent',
+  '/dsh-tools/channel/cache',
+  '/dsh-tools/channel/cache/delete',
 ]
 
 const json = (status, payload) => ({ status, body: JSON.stringify(payload) })
@@ -66,7 +66,7 @@ export function createChannelRoutes({
       try {
         if (!isOwner(peer)) return json(403, { error: 'forbidden' })
         const path = String(url ?? '').split('?')[0]
-        if (method === 'GET' && path === '/dsh-switch/channel/state') {
+        if (method === 'GET' && path === '/dsh-tools/channel/state') {
           const broker = getBroker()
           const config = getConfig()
           const payload = {
@@ -84,11 +84,11 @@ export function createChannelRoutes({
           }
           return { ...json(200, payload), etag }
         }
-        if (method === 'GET' && path === '/dsh-switch/channel/cache') {
+        if (method === 'GET' && path === '/dsh-tools/channel/cache') {
           const entries = await getCacheEntries()
           return json(200, { entries: Array.isArray(entries) ? entries : [] })
         }
-        if (method === 'POST' && path === '/dsh-switch/channel/cache/delete') {
+        if (method === 'POST' && path === '/dsh-tools/channel/cache/delete') {
           const parsed = parseBody(body)
           if (parsed === null || typeof parsed.id !== 'string' || parsed.id === '') {
             return json(400, { error: 'bad-cache-delete' })
@@ -96,13 +96,13 @@ export function createChannelRoutes({
           const removed = await removeCacheEntry(parsed.id)
           return removed ? json(200, { ok: true }) : json(404, { error: 'not-found' })
         }
-        if (method === 'GET' && path === '/dsh-switch/channel/config') {
+        if (method === 'GET' && path === '/dsh-tools/channel/config') {
           return json(200, { config: getConfig() })
         }
-        if (method === 'GET' && path === '/dsh-switch/channel/recent') {
+        if (method === 'GET' && path === '/dsh-tools/channel/recent') {
           return json(200, { recent: await getRecent() })
         }
-        if (method === 'POST' && path === '/dsh-switch/channel/config') {
+        if (method === 'POST' && path === '/dsh-tools/channel/config') {
           const parsed = parseBody(body)
           if (parsed === null) return json(400, { errors: ['请求体不是合法 JSON'] })
           const saved = await saveConfig(parsed)
@@ -110,7 +110,7 @@ export function createChannelRoutes({
             ? json(200, { config: saved.config })
             : json(400, { errors: saved.errors ?? ['保存失败'] })
         }
-        if (method === 'POST' && (path === '/dsh-switch/channel/answer' || path === '/dsh-switch/channel/cancel')) {
+        if (method === 'POST' && (path === '/dsh-tools/channel/answer' || path === '/dsh-tools/channel/cancel')) {
           const parsed = parseBody(body)
           if (parsed === null) return json(400, { error: 'bad-json' })
           const broker = getBroker()

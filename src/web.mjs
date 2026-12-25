@@ -122,14 +122,14 @@ export function openBrowser(url) {
  * a dialog. The url travels through the environment, so no quoting bugs.
  */
 const CLIPBOARD_SCRIPT = 'Add-Type -AssemblyName System.Windows.Forms; '
-  + 'Set-Clipboard -Value $env:DSH_SWITCH_URL'
+  + 'Set-Clipboard -Value $env:DSH_TOOLS_URL'
 
 const DIALOG_SCRIPT = [
   'Add-Type -AssemblyName System.Windows.Forms',
-  '$u = $env:DSH_SWITCH_URL',
+  '$u = $env:DSH_TOOLS_URL',
   '[void][System.Windows.Forms.MessageBox]::Show('
   + '"浏览器 Web 已启动。`n`n$u`n`n地址已复制到剪贴板，可直接粘贴到浏览器。", '
-  + '"DSH 外壳切换", '
+  + '"DSH 外壳工具", '
   + '[System.Windows.Forms.MessageBoxButtons]::OK, '
   + '[System.Windows.Forms.MessageBoxIcon]::Information)',
 ].join('; ')
@@ -147,7 +147,7 @@ function runPowerShell({ script, url, spawnProcess = spawn, env = process.env, l
       'cmd.exe',
       ['/c', 'powershell.exe', '-NoProfile', '-STA', '-EncodedCommand', encoded],
       {
-        env: { ...env, DSH_SWITCH_URL: String(url ?? '') },
+        env: { ...env, DSH_TOOLS_URL: String(url ?? '') },
         detached: true,
         stdio: ['ignore', out, out],
         windowsHide: true,

@@ -44,7 +44,7 @@ export function showDialogLinux({ url, whichFn, spawnProcess } = {}) {
   const tool = detectTool(['zenity', 'kdialog'], { whichFn })
   if (!tool) throw new LauncherError('notify-unavailable', '未找到弹窗工具（zenity/kdialog）')
   const args = tool === 'zenity'
-    ? ['--info', '--title=DSH 外壳切换', `--text=浏览器 Web 已启动。\n\n${url}`]
-    : ['--title', 'DSH 外壳切换', '--msgbox', `浏览器 Web 已启动。\n\n${url}`]
+    ? ['--info', '--title=DSH 外壳工具', `--text=浏览器 Web 已启动。\n\n${url}`]
+    : ['--title', 'DSH 外壳工具', '--msgbox', `浏览器 Web 已启动。\n\n${url}`]
   return runDetached(tool, args, { spawnProcess })
 }

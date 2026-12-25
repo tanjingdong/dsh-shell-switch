@@ -1,5 +1,5 @@
 {
-  "name": "dsh-shell-switch",
+  "name": "dsh-shell-tools",
   "version": "1.4.0",
   "description": "Switch the DeepSeek Harness between its desktop client and the browser Web GUI over one shared profile, and report each switch where you want it.",
   "private": false,
@@ -17,8 +17,8 @@
     "cordis.patch.yml",
     "src",
     "setup",
-    "dsh-switch.cmd",
-    "dsh-switch-menu.cmd",
+    "dsh-tools.cmd",
+    "dsh-tools-menu.cmd",
     "dsh-ask",
     "dsh-ask.cmd",
     "install.cmd",

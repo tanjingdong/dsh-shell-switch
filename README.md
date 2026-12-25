@@ -1,7 +1,7 @@
 # dsh-shell-tools
 
 > 当前版本：**V1.4.0** · 支持 Windows 10/11 与 Linux（银河麒麟 V10）· [The Unlicense](LICENSE)
-> 仓库名为 `dsh-shell-tools`；插件包名、插件 ID 及已有安装仍保留 `dsh-shell-switch`，已有安装无需迁移。
+> 仓库、插件包名、插件 ID 与桌面/自启入口均已改为 `dsh-shell-tools`；命令行入口为 `dsh-tools`（`dsh-ask` 保留）。旧版安装需卸载后重新安装。
 
 DSH 的桌面客户端和网页端，是运行在同一个服务上的两套不同的壳。本项目让你可以方便地在两者之间切换，并且**共享同一套 profile 与资源**——于是你可以随时在桌面上干完活、切到浏览器里继续（进而实现远程操控）。
 
@@ -22,9 +22,9 @@ DSH 的桌面客户端和 Web 版默认各用一套 profile，插件、设置、
 - Windows 10/11，已安装 DeepSeek Harness 桌面版（默认在 `%LOCALAPPDATA%\Programs\DeepSeek Harness`）；
 - Linux（目标平台为银河麒麟 V10；deb 模式与源码模式均已完成验收），满足以下任一条件：
   - **deb 模式**：安装 DeepSeek Harness deb，应用位于 `/opt/deepseek-harness/deepseek-harness`（装在别处用 `DSH_APP` 覆盖）；
-  - **源码模式**：设置 `DSH_SWITCH_SOURCE` 指向 DSH 源码仓库根目录，且仓库已构建（`apps/cli/src/bin.ts` 存在）；
-- Node.js 可选：Windows 与 Linux deb 模式都使用 DSH 自带运行时；**源码模式需要 Node.js ≥ 20.11**（可用 `DSH_SWITCH_NODE` 指定）。
-- 若 DSH 装在自定义 `DSH_APP` 位置且 PATH 中没有 `node`，请先导出 `DSH_SWITCH_NODE` 指向一个可用的运行时：
+  - **源码模式**：设置 `DSH_TOOLS_SOURCE` 指向 DSH 源码仓库根目录，且仓库已构建（`apps/cli/src/bin.ts` 存在）；
+- Node.js 可选：Windows 与 Linux deb 模式都使用 DSH 自带运行时；**源码模式需要 Node.js ≥ 20.11**（可用 `DSH_TOOLS_NODE` 指定）。
+- 若 DSH 装在自定义 `DSH_APP` 位置且 PATH 中没有 `node`，请先导出 `DSH_TOOLS_NODE` 指向一个可用的运行时：
   安装脚本能自动探测的默认运行时只有 `/opt/deepseek-harness/deepseek-harness`。
 
 ## Windows 安装（新设备）
@@ -66,7 +66,7 @@ DSH 的桌面客户端和 Web 版默认各用一套 profile，插件、设置、
 3. 如果检测到外壳正在运行，问你要不要停止它（回答 `y` 停止，直接回车则取消、什么也不改）；
 4. 建立 profile 联接（`web` → `desktop`，原目录自动备份为 `web.bak-<时间戳>`）；
 5. 把插件装进 desktop profile，并用 `--profile web --dump-config` 验证；
-6. 在桌面创建「DSH 外壳切换」快捷方式（指向生成的启动器 `%USERPROFILE%\.dsh\launcher\dsh-start.cmd`，双击进菜单）；
+6. 在桌面创建「DSH 外壳工具」快捷方式（指向生成的启动器 `%USERPROFILE%\.dsh\launcher\dsh-start.cmd`，双击进菜单）；
 7. 完成后按任意回车关闭窗口。
 
 一切正常时会看到：
@@ -83,7 +83,7 @@ DSH 的桌面客户端和 Web 版默认各用一套 profile，插件、设置、
   DSH 位置：C:\Users\<你>\AppData\Local\Programs\DeepSeek Harness\DeepSeek Harness.exe
   插件目录：C:\Users\<你>\dsh-shell-tools
   启动器：C:\Users\<你>\.dsh\launcher\dsh-start.cmd
-  入口：桌面快捷方式 C:\Users\<你>\Desktop\DSH 外壳切换.lnk
+  入口：桌面快捷方式 C:\Users\<你>\Desktop\DSH 外壳工具.lnk
   联接：已建立（备份：C:\Users\<你>\.dsh\profiles\web.bak-<时间戳>）
   WEB 已启动（地址见上方 CLI 输出）。
 ```
@@ -91,10 +91,10 @@ DSH 的桌面客户端和 Web 版默认各用一套 profile，插件、设置、
 ### 第 4 步：启动并确认
 
 ```powershell
-.\dsh-switch.cmd client
+.\dsh-tools.cmd client
 ```
 
-桌面客户端起来后，**侧栏底部会出现「⇄」按钮**。进「插件 → dsh-shell-switch → 配置」可以设置上报方式、勾选要发布的网卡、创建桌面快捷方式。
+桌面客户端起来后，**侧栏底部会出现「⇄」按钮**。进「插件 → dsh-shell-tools → 配置」可以设置上报方式、勾选要发布的网卡、创建桌面快捷方式。
 
 ### 卸载
 
@@ -120,17 +120,17 @@ sh setup/install.sh
 
 `install.sh` 只负责挑一个能运行 `setup/wizard.mjs` 的运行时，按以下优先级选择：
 
-1. `DSH_SWITCH_NODE` 指定的可执行文件；
+1. `DSH_TOOLS_NODE` 指定的可执行文件；
 2. `/opt/deepseek-harness/deepseek-harness`（DSH 自带运行时，自动设置 `ELECTRON_RUN_AS_NODE=1`）；
 3. PATH 中的 `node`。
 
 向导内部定位 DSH 的顺序（deb 优先，其次源码）：
 
 1. **deb 模式**：`DSH_APP`（默认 `/opt/deepseek-harness/deepseek-harness`）存在时使用；CLI 通过 `ELECTRON_RUN_AS_NODE=1 <应用> --expose-internals <app.asar>/.../cli.js` 执行；
-2. **源码模式**：deb 不存在，且 `DSH_SWITCH_SOURCE` 指向的仓库含 `apps/cli/src/bin.ts` 时，用 `<node 或 DSH_SWITCH_NODE> --import tsx/esm apps/cli/src/bin.ts` 执行；
+2. **源码模式**：deb 不存在，且 `DSH_TOOLS_SOURCE` 指向的仓库含 `apps/cli/src/bin.ts` 时，用 `<node 或 DSH_TOOLS_NODE> --import tsx/esm apps/cli/src/bin.ts` 执行；
 3. 两者都不存在时仍按 deb 处理，安装时报告找不到 DSH。
 
-向导会：初始化 `~/.dsh/profiles/desktop`（**不需要**先手动启动一次）、把 `~/.dsh/profiles/web` 做成指向 `desktop` 的符号链接（原目录备份为 `web.bak-<时间戳>`）、安装插件并用 `--dump-config` 验证、生成启动器 `~/.dsh/launcher/dsh-start.sh`、写入应用菜单与桌面入口 `dsh-shell-switch.desktop`，最后询问是否立即启动 WEB。
+向导会：初始化 `~/.dsh/profiles/desktop`（**不需要**先手动启动一次）、把 `~/.dsh/profiles/web` 做成指向 `desktop` 的符号链接（原目录备份为 `web.bak-<时间戳>`）、安装插件并用 `--dump-config` 验证、生成启动器 `~/.dsh/launcher/dsh-start.sh`、写入应用菜单与桌面入口 `dsh-shell-tools.desktop`，最后询问是否立即启动 WEB。
 
 ### 菜单
 
@@ -146,7 +146,7 @@ sh setup/install.sh
 当前：web（PID 12345）（端口 3080）
 地址：http://127.0.0.1:3080/?token=...
 
-DSH 外壳切换器
+DSH 外壳工具
 
   1) 启动 GUI
   2) 启动 WEB 服务
@@ -167,7 +167,7 @@ DSH 外壳切换器
 菜单第 6 项（或 `dsh-start.sh autostart on`）写入 XDG 自启项：
 
 ```
-~/.config/autostart/dsh-shell-switch-web.desktop
+~/.config/autostart/dsh-shell-tools-web.desktop
 ```
 
 内容为 `Exec=<启动器> web`、`Terminal=false`，即开机后走**正常的 WEB 启动流程**（探测端口、按配置上报地址），不是不报地址的静默模式。第 7 项（或 `autostart off`）删除该文件。
@@ -175,7 +175,7 @@ DSH 外壳切换器
 ### 启动器与入口
 
 - 启动器：`~/.dsh/launcher/dsh-start.sh`，内嵌插件目录、模式与运行时，安装时生成；
-- 应用菜单：`~/.local/share/applications/dsh-shell-switch.desktop`；
+- 应用菜单：`~/.local/share/applications/dsh-shell-tools.desktop`；
 - 桌面图标：`XDG_DESKTOP_DIR`（未设置时问 `xdg-user-dir DESKTOP`，再取不到时 `~/Desktop`）下的同名 `.desktop`；
 - 启动器丢失或需要重建时：
 
@@ -189,8 +189,8 @@ sh setup/install.sh
 
 | 变量 | 作用 |
 |---|---|
-| `DSH_SWITCH_NODE` | 指定 Node 运行时（`install.sh` 的首选，源码模式使用） |
-| `DSH_SWITCH_SOURCE` | 源码仓库根目录，启用源码模式 |
+| `DSH_TOOLS_NODE` | 指定 Node 运行时（`install.sh` 的首选，源码模式使用） |
+| `DSH_TOOLS_SOURCE` | 源码仓库根目录，启用源码模式 |
 | `DSH_APP` | DSH 应用可执行文件路径，默认 `/opt/deepseek-harness/deepseek-harness` |
 
 ### 卸载
@@ -204,17 +204,17 @@ sh setup/uninstall.sh
 ## 使用
 
 ```powershell
-dsh-switch              # 无参数：菜单
-dsh-switch client       # 启动桌面客户端（确认 host 与监听端口都出现才算成功）
-dsh-switch web          # 启动浏览器 Web（固定优先 3080，被占用才在 3081–3099 取空闲端口）
-dsh-switch status       # 当前谁在跑（有地址时一并打印）
-dsh-switch stop         # 停止当前外壳
-dsh-switch stop --now   # 立即结束，不等待优雅退出
+dsh-tools              # 无参数：菜单
+dsh-tools client       # 启动桌面客户端（确认 host 与监听端口都出现才算成功）
+dsh-tools web          # 启动浏览器 Web（固定优先 3080，被占用才在 3081–3099 取空闲端口）
+dsh-tools status       # 当前谁在跑（有地址时一并打印）
+dsh-tools stop         # 停止当前外壳
+dsh-tools stop --now   # 立即结束，不等待优雅退出
 ```
 
 也可以双击桌面快捷方式（配置页里可以一键创建），跑完后窗口会等你按任意键再关闭。
 
-Linux 下把上面的 `dsh-switch` 换成启动器脚本，参数完全相同：
+Linux 下把上面的 `dsh-tools` 换成启动器脚本，参数完全相同：
 
 ```sh
 ~/.dsh/launcher/dsh-start.sh client
@@ -223,7 +223,7 @@ Linux 下把上面的 `dsh-switch` 换成启动器脚本，参数完全相同：
 
 ## 配置
 
-侧栏 → **插件** → `dsh-shell-switch` → **配置**。配置存在
+侧栏 → **插件** → `dsh-shell-tools` → **配置**。配置存在
 `%USERPROFILE%\.dsh\launcher\report-config.json`（Linux 为 `~/.dsh/launcher/report-config.json`），**保存即生效**。
 
 ### 切换成功后的上报（四个通道，各自独立开关）
@@ -300,8 +300,8 @@ DSH 不允许监听 `0.0.0.0`，配置页也不接受：DSH 始终只绑定 `127
 - **配置页 `读取配置失败（403）`**：你正通过局域网地址访问，而宿主是旧版本（旧代码只允许回环 `Host`）。重启外壳即可；新版允许回环与私网 IPv4，仍然拒绝公网域名（防 DNS rebinding）。
 - **配置页 404**：宿主没加载到新路由，同样是旧进程——重启外壳。
 - **切到已在运行的外壳"没反应"**：面板会明确提示「当前已经是 X，不需要切换」。
-- **`client-not-ready`**：桌面客户端没在 20 秒内出现 host 与监听端口，多半是上一个实例没退干净；`dsh-switch stop --now` 后重试。
-- **快捷方式双击后窗口一闪而过**：请用配置页创建的快捷方式（它指向 `dsh-switch-menu.cmd`），它会在结束时等你按键。
+- **`client-not-ready`**：桌面客户端没在 20 秒内出现 host 与监听端口，多半是上一个实例没退干净；`dsh-tools stop --now` 后重试。
+- **快捷方式双击后窗口一闪而过**：请用配置页创建的快捷方式（它指向 `dsh-tools-menu.cmd`），它会在结束时等你按键。
 
 ## 安全
 
@@ -321,7 +321,7 @@ Linux：
 node setup/cutover.mjs --revert ~/.dsh/profiles/web.bak-<时间戳>
 ```
 
-没有 PATH `node` 时，把 `node` 换成 `DSH_SWITCH_NODE` 指向的运行时，或用
+没有 PATH `node` 时，把 `node` 换成 `DSH_TOOLS_NODE` 指向的运行时，或用
 `ELECTRON_RUN_AS_NODE=1 /opt/deepseek-harness/deepseek-harness` 代替。
 
 移除插件（两个外壳都关着）：
@@ -330,7 +330,7 @@ node setup/cutover.mjs --revert ~/.dsh/profiles/web.bak-<时间戳>
 $env:ELECTRON_RUN_AS_NODE = '1'
 $exe = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\DeepSeek Harness.exe"
 $cli = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\app.asar\dsh\node_modules\@deepseek-ai\dsh-desktop-host\lib\cli.js"
-& $exe --expose-internals $cli plugin --profile desktop remove dsh-shell-switch
+& $exe --expose-internals $cli plugin --profile desktop remove dsh-shell-tools
 ```
 
 ## 开发

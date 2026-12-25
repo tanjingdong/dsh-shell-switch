@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: "dsh-shell-switch",
+  id: "dsh-shell-tools",
   factory: (require) => {
     const module = { exports: {} };
     const exports = module.exports;
@@ -323,7 +323,7 @@ window.__ModuleLoader__.load({
     }
 
     async function channelApi(path, init) {
-      const response = await fetch(`/dsh-switch/channel${path}`, {
+      const response = await fetch(`/dsh-tools/channel${path}`, {
         method: (init && init.method) || "GET",
         headers: init && init.body !== undefined ? { "content-type": "application/json" } : undefined,
         body: init && init.body !== undefined ? JSON.stringify(init.body) : undefined,
@@ -415,7 +415,7 @@ window.__ModuleLoader__.load({
 
     async function channelPollState() {
       const headers = channelStateEtag ? { "If-None-Match": channelStateEtag } : undefined;
-      const response = await fetch("/dsh-switch/channel/state", { method: "GET", headers });
+      const response = await fetch("/dsh-tools/channel/state", { method: "GET", headers });
       if (response.status === 304) return null;
       if (!response.ok) {
         const error = new Error(channelT("httpError", { status: response.status }));
@@ -879,7 +879,7 @@ window.__ModuleLoader__.load({
 
       if (!channelConfigCache && !channelConfigLoading) {
         channelConfigLoading = true;
-        fetch("/dsh-switch/channel/config")
+        fetch("/dsh-tools/channel/config")
           .then((response) => (response.ok
             ? response.json()
             : Promise.reject(new Error(channelT("settingsConfigLoadError", { status: response.status })))))
@@ -894,7 +894,7 @@ window.__ModuleLoader__.load({
       }
       if (channelRecentCache === null && !channelRecentLoading) {
         channelRecentLoading = true;
-        fetch("/dsh-switch/channel/recent")
+        fetch("/dsh-tools/channel/recent")
           .then((response) => (response.ok
             ? response.json()
             : Promise.reject(new Error(channelT("settingsRecentLoadError", { status: response.status })))))
@@ -938,7 +938,7 @@ window.__ModuleLoader__.load({
       const save = async () => {
         setBusy(true);
         try {
-          const result = await postJson("/dsh-switch/channel/config", model);
+          const result = await postJson("/dsh-tools/channel/config", model);
           if (!result.ok) {
             setNotice(channelT("settingsSaveFailed", { status: result.status }));
           } else {
@@ -1084,7 +1084,7 @@ window.__ModuleLoader__.load({
 
       if (healthCache === undefined && !healthLoading) {
         healthLoading = true;
-        fetch("/dsh-switch/health")
+        fetch("/dsh-tools/health")
           .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`健康检查失败（${response.status}）`))))
           .then((body) => { healthCache = body.health ?? null; setHealth(healthCache); })
           .catch(() => { healthCache = null; setHealth(null); })
@@ -1093,7 +1093,7 @@ window.__ModuleLoader__.load({
 
       if (interfacesCache === null && !interfacesLoading) {
         interfacesLoading = true;
-        fetch("/dsh-switch/interfaces")
+        fetch("/dsh-tools/interfaces")
           .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`网卡读取失败（${response.status}）`))))
           .then((body) => { interfacesCache = body.interfaces || []; setInterfaces(interfacesCache); })
           .catch(() => { interfacesCache = []; setInterfaces([]); })
@@ -1102,7 +1102,7 @@ window.__ModuleLoader__.load({
 
       if (!configCache && !configLoading) {
         configLoading = true;
-        fetch("/dsh-switch/report-config")
+        fetch("/dsh-tools/report-config")
           .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`读取配置失败（${response.status}）`))))
           .then((next) => { configCache = next; setModel(next); setLoaded(true); })
           .catch((error) => setNotice(
@@ -1136,7 +1136,7 @@ window.__ModuleLoader__.load({
       const save = async () => {
         setBusy(true);
         try {
-          const result = await postJson("/dsh-switch/report-config", model);
+          const result = await postJson("/dsh-tools/report-config", model);
           if (!result.ok) {
             setNotice((result.body.errors || [`保存失败（${result.status}）`]).join("；"));
           } else {
@@ -1154,7 +1154,7 @@ window.__ModuleLoader__.load({
       const sendTest = async () => {
         setBusy(true);
         try {
-          const result = await postJson("/dsh-switch/report-test", {});
+          const result = await postJson("/dsh-tools/report-test", {});
           setNotice(result.ok
             ? `测试已发送（HTTP ${result.body.status}）`
             : `测试失败：${result.body.error || result.status}`);
@@ -1168,7 +1168,7 @@ window.__ModuleLoader__.load({
       const createShortcut = async () => {
         setBusy(true);
         try {
-          const result = await postJson("/dsh-switch/shortcut", {});
+          const result = await postJson("/dsh-tools/shortcut", {});
           setNotice(result.ok
             ? `快捷方式已创建：${result.body.path}`
             : `创建失败：${result.body.error || result.status}`);
@@ -1254,7 +1254,7 @@ window.__ModuleLoader__.load({
 
         h("div", { style: sectionStyle },
           h("p", { style: sectionTitleStyle }, "启动器快捷方式"),
-          h("p", { style: helpStyle }, "在桌面创建一个指向启动器的快捷方式；双击它等于运行 dsh-switch（无参数菜单），以后不必再开终端敲命令。"),
+          h("p", { style: helpStyle }, "在桌面创建一个指向启动器的快捷方式；双击它等于运行 dsh-tools（无参数菜单），以后不必再开终端敲命令。"),
           h("div", { style: actionsStyle },
             h("button", { style: pageButton, disabled: busy, onClick: createShortcut }, "创建桌面快捷方式"))),
 
@@ -1268,13 +1268,13 @@ window.__ModuleLoader__.load({
     }
 
     async function readState() {
-      const response = await fetch("/dsh-switch/state");
+      const response = await fetch("/dsh-tools/state");
       if (!response.ok) throw new Error(`状态接口 ${response.status}`);
       return response.json();
     }
 
     async function requestHandoff(target, nonce) {
-      const response = await fetch("/dsh-switch/handoff", {
+      const response = await fetch("/dsh-tools/handoff", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ target, nonce }),
@@ -1345,13 +1345,13 @@ window.__ModuleLoader__.load({
         open && h(Panel, { onClose: () => setOpen(false) }));
     }
 
-    const name = "dsh-shell-switch";
+    const name = "dsh-shell-tools";
     const inject = ["slots"];
 
     function apply(ctx) {
       if (!ctx || !ctx.slots || typeof ctx.slots.register !== "function") return;
       const mount = () => ctx.slots.register(
-        { name: "sidebar.footer.action", id: "dsh-shell-switch", order: 60 },
+        { name: "sidebar.footer.action", id: "dsh-shell-tools", order: 60 },
         () => h(Entry),
       );
       if (typeof ctx.slots.inject === "function") ctx.slots.inject("sidebar.footer.action", mount);
@@ -1360,14 +1360,14 @@ window.__ModuleLoader__.load({
       // The plugins page shows a 配置 control on a bundle row when this entry
       // names that row; the key is <package>#<row id>.
       const mountRow = () => ctx.slots.register(
-        { name: "plugins.row.config", key: "dsh-shell-switch#dsh-shell-switch" },
+        { name: "plugins.row.config", key: "dsh-shell-tools#dsh-shell-tools" },
         ({ view }) => (view === "summary" ? "外壳切换" : h(ConfigForm)),
       );
       if (typeof ctx.slots.inject === "function") ctx.slots.inject("plugins.row.config", mountRow);
       else mountRow();
 
       const mountChannel = () => ctx.slots.register(
-        { name: "shell.overlay", id: "dsh-shell-switch-channel", order: 90 },
+        { name: "shell.overlay", id: "dsh-shell-tools-channel", order: 90 },
         () => h(ChannelOverlay));
       if (typeof ctx.slots.inject === "function") ctx.slots.inject("shell.overlay", mountChannel);
       else mountChannel();

@@ -153,14 +153,14 @@ test('设置页读取缓存列表、不显示值并删除条目', async () => {
   const calls = []
   const fetchImpl = async (url, init = {}) => {
     calls.push({ url, init })
-    if (url === '/dsh-switch/channel/cache') return jsonResponse(200, { entries })
-    if (url === '/dsh-switch/channel/cache/delete') {
+    if (url === '/dsh-tools/channel/cache') return jsonResponse(200, { entries })
+    if (url === '/dsh-tools/channel/cache/delete') {
       const body = JSON.parse(init.body || '{}')
       entries = entries.filter((entry) => entry.id !== body.id)
       return jsonResponse(200, { ok: true })
     }
-    if (url === '/dsh-switch/channel/config') return jsonResponse(200, { config: sampleConfig })
-    if (url === '/dsh-switch/channel/recent') return jsonResponse(200, { recent: [] })
+    if (url === '/dsh-tools/channel/config') return jsonResponse(200, { config: sampleConfig })
+    if (url === '/dsh-tools/channel/recent') return jsonResponse(200, { recent: [] })
     throw new Error(`unexpected url ${url}`)
   }
   const { tree, render, harness } = await mountCacheSettings(fetchImpl)
@@ -181,7 +181,7 @@ test('设置页读取缓存列表、不显示值并删除条目', async () => {
   await flush()
   await flush()
   const afterDelete = render()
-  assert.ok(calls.some((call) => call.url === '/dsh-switch/channel/cache/delete'
+  assert.ok(calls.some((call) => call.url === '/dsh-tools/channel/cache/delete'
     && JSON.parse(call.init.body).id === 'c1'))
   const afterWords = texts(afterDelete)
   assert.ok(afterWords.some((value) => value.includes('No cached answers')))
@@ -191,9 +191,9 @@ test('设置页读取缓存列表、不显示值并删除条目', async () => {
 
 test('缓存列表读取失败显示本地化错误而不是空状态', async () => {
   const fetchImpl = async (url) => {
-    if (url === '/dsh-switch/channel/cache') return jsonResponse(403, { error: 'forbidden' })
-    if (url === '/dsh-switch/channel/config') return jsonResponse(200, { config: sampleConfig })
-    if (url === '/dsh-switch/channel/recent') return jsonResponse(200, { recent: [] })
+    if (url === '/dsh-tools/channel/cache') return jsonResponse(403, { error: 'forbidden' })
+    if (url === '/dsh-tools/channel/config') return jsonResponse(200, { config: sampleConfig })
+    if (url === '/dsh-tools/channel/recent') return jsonResponse(200, { recent: [] })
     throw new Error(`unexpected url ${url}`)
   }
   const { tree, harness } = await mountCacheSettings(fetchImpl)
@@ -208,17 +208,17 @@ test('删除返回 404 显示已失效并重新读取列表', async () => {
   let deleteCalls = 0
   let cacheReads = 0
   const fetchImpl = async (url, init = {}) => {
-    if (url === '/dsh-switch/channel/cache') {
+    if (url === '/dsh-tools/channel/cache') {
       cacheReads += 1
       return jsonResponse(200, { entries })
     }
-    if (url === '/dsh-switch/channel/cache/delete') {
+    if (url === '/dsh-tools/channel/cache/delete') {
       deleteCalls += 1
       entries = []
       return jsonResponse(404, { error: 'not-found' })
     }
-    if (url === '/dsh-switch/channel/config') return jsonResponse(200, { config: sampleConfig })
-    if (url === '/dsh-switch/channel/recent') return jsonResponse(200, { recent: [] })
+    if (url === '/dsh-tools/channel/config') return jsonResponse(200, { config: sampleConfig })
+    if (url === '/dsh-tools/channel/recent') return jsonResponse(200, { recent: [] })
     throw new Error(`unexpected url ${url}`)
   }
   const { tree, render, harness } = await mountCacheSettings(fetchImpl)
@@ -237,9 +237,9 @@ test('删除返回 404 显示已失效并重新读取列表', async () => {
 
 test('最近请求将 cached 显示为 Cache hit', async () => {
   const fetchImpl = async (url) => {
-    if (url === '/dsh-switch/channel/cache') return jsonResponse(200, { entries: [] })
-    if (url === '/dsh-switch/channel/config') return jsonResponse(200, { config: sampleConfig })
-    if (url === '/dsh-switch/channel/recent') {
+    if (url === '/dsh-tools/channel/cache') return jsonResponse(200, { entries: [] })
+    if (url === '/dsh-tools/channel/config') return jsonResponse(200, { config: sampleConfig })
+    if (url === '/dsh-tools/channel/recent') {
       return jsonResponse(200, {
         recent: [{
           id: 'r1', at: '2026-12-25T00:00:00.000Z', title: '连接主机', outcome: 'cached',

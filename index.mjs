@@ -13,7 +13,7 @@ import { createHandoffRoutes } from './routes.mjs'
 import { createChannelHost } from './src/channel/host.mjs'
 import { mountChannelRoutes } from './src/channel/routes.mjs'
 
-export const name = 'dsh-shell-switch'
+export const name = 'dsh-shell-tools'
 export const inject = ['webServer']
 
 const REPO_ROOT = fileURLToPath(new URL('.', import.meta.url))
@@ -32,7 +32,7 @@ function vendoredNode(env) {
 
 /** Prefer an explicit node, then rea's vendored node, then PATH. */
 export function resolveNodeBinary({ env = process.env, exists = fs.existsSync } = {}) {
-  const explicit = env.DSH_SWITCH_NODE
+  const explicit = env.DSH_TOOLS_NODE
   if (explicit && exists(explicit)) return explicit
   const vendored = vendoredNode(env)
   if (vendored && exists(vendored)) return vendored
@@ -64,7 +64,7 @@ export function createLauncherSpawner({
       env,
     })
     child.on?.('error', (error) => {
-      log(`[switch] 无法启动切换器（${nodeBinary}）：${error?.message ?? error}。可手动运行 dsh-switch ${target}`)
+      log(`[switch] 无法启动切换器（${nodeBinary}）：${error?.message ?? error}。可手动运行 dsh-tools ${target}`)
     })
     child.unref()
     return child.pid
@@ -103,13 +103,13 @@ function send(res, result) {
 
 /** Every path the client calls; each must be registered or the host 404s it. */
 export const ROUTE_PATHS = [
-  '/dsh-switch/state',
-  '/dsh-switch/handoff',
-  '/dsh-switch/report-config',
-  '/dsh-switch/interfaces',
-  '/dsh-switch/report-test',
-  '/dsh-switch/shortcut',
-  '/dsh-switch/health',
+  '/dsh-tools/state',
+  '/dsh-tools/handoff',
+  '/dsh-tools/report-config',
+  '/dsh-tools/interfaces',
+  '/dsh-tools/report-test',
+  '/dsh-tools/shortcut',
+  '/dsh-tools/health',
 ]
 
 /** Mount the shared handler on every route the client calls. */
@@ -189,7 +189,7 @@ export function apply(ctx) {
     logger.log(`[channel] 启动失败：${String(error?.message ?? error)}`)
   })
   if (typeof ctx.effect === 'function') {
-    ctx.effect(() => () => { void channel.dispose() }, 'dsh-shell-switch: channel')
+    ctx.effect(() => () => { void channel.dispose() }, 'dsh-shell-tools: channel')
   }
 
   // The inject callback must return nothing: a returned value is taken as a

@@ -49,7 +49,7 @@ test('the wizard is plain JavaScript and downloads nothing', () => {
 test('Linux 入口脚本按优先级选择运行时', () => {
   for (const [name, mode] of [['setup/install.sh', ''], ['setup/uninstall.sh', '--uninstall']]) {
     const text = textOf(name)
-    assert.match(text, /DSH_SWITCH_NODE/)
+    assert.match(text, /DSH_TOOLS_NODE/)
     assert.match(text, /\/opt\/deepseek-harness\/deepseek-harness/)
     assert.match(text, /ELECTRON_RUN_AS_NODE=1/)
     assert.match(text, /setup\/wizard\.mjs|wizard\.mjs/)

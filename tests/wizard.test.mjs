@@ -229,17 +229,17 @@ test('安装摘要包含启动器、Windows 快捷方式与 WEB 已启动，不�
   const launcher = 'C:\\Users\\u\\.dsh\\launcher\\dsh-start.cmd'
   const { deps } = harness({
     paths: { ...paths, launcherScript: launcher },
-    createMenuEntries: async () => ({ shortcut: 'C:\\Users\\u\\Desktop\\DSH 外壳切换.lnk' }),
+    createMenuEntries: async () => ({ shortcut: 'C:\\Users\\u\\Desktop\\DSH 外壳工具.lnk' }),
     log: (line) => lines.push(line),
   })
   const result = await runWizard(deps)
   assert.ok(result.steps.includes('start-web'))
   const text = lines.join('\n')
   assert.ok(text.includes(launcher), text)
-  assert.ok(text.includes('C:\\Users\\u\\Desktop\\DSH 外壳切换.lnk'), text)
+  assert.ok(text.includes('C:\\Users\\u\\Desktop\\DSH 外壳工具.lnk'), text)
   assert.ok(text.includes('e.exe'), text)
   assert.ok(text.includes('WEB 已启动'), text)
-  assert.ok(!text.includes('dsh-switch.cmd client'), text)
+  assert.ok(!text.includes('dsh-tools.cmd client'), text)
 })
 
 test('未启动 WEB 时摘要提示用启动器启动，并列出 Linux 两份入口与源码位置', async () => {
@@ -257,8 +257,8 @@ test('未启动 WEB 时摘要提示用启动器启动，并列出 Linux 两份�
     paths: sourcePaths,
     ask: async () => 'n',
     createMenuEntries: async () => ({
-      applications: '/home/u/.local/share/applications/dsh-shell-switch.desktop',
-      desktop: '/home/u/桌面/dsh-shell-switch.desktop',
+      applications: '/home/u/.local/share/applications/dsh-shell-tools.desktop',
+      desktop: '/home/u/桌面/dsh-shell-tools.desktop',
     }),
     log: (line) => lines.push(line),
   })
@@ -266,8 +266,8 @@ test('未启动 WEB 时摘要提示用启动器启动，并列出 Linux 两份�
   assert.ok(!result.steps.includes('start-web'))
   const text = lines.join('\n')
   assert.ok(text.includes(`运行 ${launcher} 可启动 WEB`), text)
-  assert.ok(text.includes('/home/u/.local/share/applications/dsh-shell-switch.desktop'), text)
-  assert.ok(text.includes('/home/u/桌面/dsh-shell-switch.desktop'), text)
+  assert.ok(text.includes('/home/u/.local/share/applications/dsh-shell-tools.desktop'), text)
+  assert.ok(text.includes('/home/u/桌面/dsh-shell-tools.desktop'), text)
   assert.ok(text.includes('/src/dsh'), text)
 })
 

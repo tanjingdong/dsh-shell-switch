@@ -29,7 +29,7 @@ export async function install({
   if (added.code !== 0) throw new Error(`安装失败（退出码 ${added.code}）`)
   const verify = await run(cli.command, [...cli.prefix, '--profile', 'web', '--dump-config'], { env: cli.env, cwd: cli.cwd })
   if (verify.code !== 0) throw new Error('安装后 --profile web --dump-config 失败，请检查 profile')
-  if (!String(verify.stdout ?? '').includes('dsh-shell-switch')) {
+  if (!String(verify.stdout ?? '').includes('dsh-shell-tools')) {
     throw new Error('安装完成但插件没有出现在 web profile 的 --dump-config 中')
   }
   return true

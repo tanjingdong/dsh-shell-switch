@@ -2,6 +2,12 @@
 
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 未发布
+
+### 变更
+
+- 仓库、插件包名/插件 ID、桌面与自启入口统一更名为 `dsh-shell-tools`；命令行入口改为 `dsh-tools`（`dsh-ask` 保留），路由前缀改为 `/dsh-tools`，相关环境变量同步改为 `DSH_TOOLS_*`。旧版插件安装需先卸载再安装。
+
 ## 1.4.0 — 2026-12-25
 
 ### 新增
@@ -55,14 +61,14 @@
   `%USERPROFILE%\.dsh\launcher\dsh-start.cmd`。脚本内嵌插件目录、运行模式与运行时；`launcher generate` 可随时重建。
   无参数默认进入 8 项菜单：启动 GUI、启动 WEB、状态、停止、重启、注册自启、卸载自启、退出。
 - **Linux 支持**（银河麒麟 V10）：
-  - **安装入口**：`setup/install.sh` / `setup/uninstall.sh`，按 `DSH_SWITCH_NODE` →
+  - **安装入口**：`setup/install.sh` / `setup/uninstall.sh`，按 `DSH_TOOLS_NODE` →
     `/opt/deepseek-harness/deepseek-harness`（自动 `ELECTRON_RUN_AS_NODE=1`）→ PATH `node`
     的顺序选择运行时，实际工作交给 `setup/wizard.mjs`；
   - **deb / 源码双模式**：`DSH_APP`（默认 `/opt/deepseek-harness/deepseek-harness`）存在时走 deb；
-    否则用 `DSH_SWITCH_SOURCE` 指向已构建的源码仓库，`DSH_SWITCH_NODE` 可指定 Node；
+    否则用 `DSH_TOOLS_SOURCE` 指向已构建的源码仓库，`DSH_TOOLS_NODE` 可指定 Node；
   - **profile 联接**：Linux 使用目录符号链接（Windows 保持 junction），桌面 profile 无需先手动启动即可初始化；
-  - **菜单入口**：写入 `~/.local/share/applications/dsh-shell-switch.desktop` 与桌面目录；
-  - **开机自启**：XDG autostart（`~/.config/autostart/dsh-shell-switch-web.desktop`），
+  - **菜单入口**：写入 `~/.local/share/applications/dsh-shell-tools.desktop` 与桌面目录；
+  - **开机自启**：XDG autostart（`~/.config/autostart/dsh-shell-tools-web.desktop`），
     `Exec=<启动器> web`、`Terminal=false`，开机后走正常 WEB 启动流程；
   - **Linux 适配**：`/proc` 进程探测与 `ss` 端口解析、`xdg-open` 打开浏览器、`wl-copy`/`xclip`/`xsel`
     剪贴板、`zenity`/`kdialog` 弹窗。
@@ -94,7 +100,7 @@
   **不需要安装 Node.js**，没装 node 时会使用 DSH 自带的运行时。
 - **一键卸载**：双击 `uninstall.cmd`，移除插件、删掉本插件创建的桌面快捷方式
   （只在快捷方式仍指向本插件启动器时删除；同名但指向别处的会保留），并询问是否把 `web` 回滚成备份。
-- `dsh-switch status --json`：给脚本用的机器可读输出。
+- `dsh-tools status --json`：给脚本用的机器可读输出。
 
 ### 说明
 
@@ -113,7 +119,7 @@
 - **可靠性**：启动失败最多重试 3 次；每次尝试前重探端口；就绪探测同时要求 TCP 与 HTTP；客户端需确认 host 与监听端口都出现才算成功；结束外壳时按 pid 逐个处理并保护自身，永不触碰关键系统进程。
 - **局域网发布**：独立 relay 进程把网页端口发布到勾选的本机网卡；「只绑定回环」可完全关闭发布；失败地址定期重试。
 - **上报通道**（各自独立开关）：打开本地浏览器、复制到剪贴板、弹窗、发送到网络（自填 API 地址 + JSON 模板，占位符 `{url}` `{token}` `{port}` `{target}` `{time}`）。
-- **配置页**：插件页 → `dsh-shell-switch` → 配置；现场探测本机网卡；保存即生效；「发送测试」可先验证接口。
+- **配置页**：插件页 → `dsh-shell-tools` → 配置；现场探测本机网卡；保存即生效；「发送测试」可先验证接口。
 - **桌面快捷方式**：一键在桌面创建启动器快捷方式，双击进入无参数菜单，结束时等待按键。
 - **日志**：launcher、Web host、弹窗/剪贴板各自的日志文件，失败时终端直接给出路径。
 

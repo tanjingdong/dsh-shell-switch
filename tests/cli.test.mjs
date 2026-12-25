@@ -549,7 +549,7 @@ test('autostart on 注册，dispatch 的 autostart-off 负责卸载', async () =
     }
     assert.equal(await runAutostart('on', ctx), 0)
     assert.equal(lines[0], '已注册开机自启（WEB）')
-    const file = path.posix.join(home, '.config', 'autostart', 'dsh-shell-switch-web.desktop')
+    const file = path.posix.join(home, '.config', 'autostart', 'dsh-shell-tools-web.desktop')
     assert.match(await fs.readFile(file, 'utf8'), /dsh-start\.sh web/)
     assert.equal(await dispatch('autostart-off', ctx), 0)
     assert.equal(lines[1], '已卸载开机自启（WEB）')

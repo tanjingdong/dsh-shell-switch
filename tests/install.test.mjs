@@ -16,7 +16,7 @@ test('install verifies through the web profile and requires the plugin in the du
   const calls = []
   const run = async (file, args) => {
     calls.push(args.join(' '))
-    return { code: 0, stdout: 'plugins: dsh-shell-switch' }
+    return { code: 0, stdout: 'plugins: dsh-shell-tools' }
   }
   await install({ paths, exists, detect: async () => null, run })
   assert.match(calls[0], /plugin --profile desktop add link:/)
@@ -27,7 +27,7 @@ test('源码模式用 node + tsx 调用源码入口，并在 DSH 仓库根目录
   const calls = []
   const run = async (file, args, options) => {
     calls.push({ file, args, env: options?.env, cwd: options?.cwd })
-    return { code: 0, stdout: 'plugins: dsh-shell-switch' }
+    return { code: 0, stdout: 'plugins: dsh-shell-tools' }
   }
   await install({ paths: sourcePaths, exists, detect: async () => null, run })
   assert.equal(calls.length, 2)
@@ -45,7 +45,7 @@ test('应用/deb 模式用 exe 调用打包 CLI 并设置 ELECTRON_RUN_AS_NODE',
   const calls = []
   const run = async (file, args, options) => {
     calls.push({ file, args, env: options?.env, cwd: options?.cwd })
-    return { code: 0, stdout: 'plugins: dsh-shell-switch' }
+    return { code: 0, stdout: 'plugins: dsh-shell-tools' }
   }
   await install({ paths: { ...paths, mode: 'deb' }, exists, detect: async () => null, run })
   assert.equal(calls[0].file, 'e.exe')

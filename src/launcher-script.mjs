@@ -20,7 +20,7 @@ const isAscii = (value) => /^[\x00-\x7F]*$/.test(String(value))
 export function renderLauncherScript({ platform, pluginDir, mode, jsRuntime, sourceRoot = '' }) {
   if (platform === 'linux') {
     return `#!/bin/sh
-# 由 dsh-shell-switch 安装器生成；机器相关参数可手工修改。
+# 由 dsh-shell-tools 安装器生成；机器相关参数可手工修改。
 # 行为配置见 ~/.dsh/launcher/report-config.json。
 PLUGIN_DIR=${shQuote(pluginDir)}
 DSH_MODE=${shQuote(mode)}
@@ -45,11 +45,11 @@ CONFIG_FILE="\${DSH_HOME:-$HOME/.dsh}/launcher/report-config.json"
 if [ -e "$CONFIG_FILE" ] && [ ! -r "$CONFIG_FILE" ]; then
   echo "警告：无法读取 $CONFIG_FILE，将按默认配置继续" >&2
 fi
-# 源码模式下通过 DSH_SWITCH_SOURCE 让插件解析源码路径，
+# 源码模式下通过 DSH_TOOLS_SOURCE 让插件解析源码路径，
 # 并传递运行时，避免 web host 回退到裸命令 node。
 if [ -n "$DSH_SOURCE_ROOT" ]; then
-  export DSH_SWITCH_SOURCE="$DSH_SOURCE_ROOT"
-  export DSH_SWITCH_NODE="$JS_RUNTIME"
+  export DSH_TOOLS_SOURCE="$DSH_SOURCE_ROOT"
+  export DSH_TOOLS_NODE="$JS_RUNTIME"
 fi
 if [ "$#" -eq 0 ]; then
   set -- menu
@@ -83,8 +83,8 @@ exec "$JS_RUNTIME" "$PLUGIN_DIR/src/cli.mjs" "$@"
     '  pause',
     '  exit /b 1',
     ')',
-    'if not "%DSH_SOURCE_ROOT%"=="" set "DSH_SWITCH_SOURCE=%DSH_SOURCE_ROOT%"',
-    'if not "%DSH_SOURCE_ROOT%"=="" set "DSH_SWITCH_NODE=%JS_RUNTIME%"',
+    'if not "%DSH_SOURCE_ROOT%"=="" set "DSH_TOOLS_SOURCE=%DSH_SOURCE_ROOT%"',
+    'if not "%DSH_SOURCE_ROOT%"=="" set "DSH_TOOLS_NODE=%JS_RUNTIME%"',
     'set "ELECTRON_RUN_AS_NODE=1"',
     'if "%~1"=="" (',
     '  "%JS_RUNTIME%" "%PLUGIN_DIR%\\src\\cli.mjs" menu',

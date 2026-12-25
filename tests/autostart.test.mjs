@@ -5,7 +5,7 @@ import { autostartFile, registerAutoStart, unregisterAutoStart, autostartStatus 
 test('Linux 写入 XDG autostart 文件', async () => {
   const written = []
   const file = autostartFile({ platform: 'linux', home: '/home/u', env: {} })
-  assert.equal(file, '/home/u/.config/autostart/dsh-shell-switch-web.desktop')
+  assert.equal(file, '/home/u/.config/autostart/dsh-shell-tools-web.desktop')
   await registerAutoStart({
     platform: 'linux', home: '/home/u', env: {}, scriptPath: '/home/u/.dsh/launcher/dsh-start.sh',
     fsImpl: { mkdir: async () => {}, writeFile: async (f, text) => written.push([f, text]), rm: async () => {} },
@@ -69,7 +69,7 @@ test('unregister 删除对应文件', async () => {
     platform: 'linux', home: '/home/u', env: {},
     fsImpl: { rm: async (f) => removed.push(f) },
   })
-  assert.equal(removed[0], '/home/u/.config/autostart/dsh-shell-switch-web.desktop')
+  assert.equal(removed[0], '/home/u/.config/autostart/dsh-shell-tools-web.desktop')
 })
 
 test('autostartStatus 依据文件是否存在返回状态', async () => {

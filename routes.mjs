@@ -122,7 +122,7 @@ export function createHandoffRoutes({
         const host = headers.host ?? headers.Host
         if (!isAllowedHost(host)) return json(403, { error: 'forbidden' })
 
-        if (method === 'GET' && url === '/dsh-switch/state') {
+        if (method === 'GET' && url === '/dsh-tools/state') {
           nonce = random()
           expiresAt = now() + NONCE_TTL_MS
           const payload = statePayload()
@@ -131,15 +131,15 @@ export function createHandoffRoutes({
           return respond(async () => json(200, { ...payload, current: await readCurrent() }))
         }
 
-        if (method === 'GET' && url === '/dsh-switch/report-config') {
+        if (method === 'GET' && url === '/dsh-tools/report-config') {
           return respond(async () => json(200, await read()))
         }
 
-        if (method === 'POST' && url === '/dsh-switch/report-config') {
+        if (method === 'POST' && url === '/dsh-tools/report-config') {
           return respond(() => saveConfig(body))
         }
 
-        if (method === 'POST' && url === '/dsh-switch/shortcut') {
+        if (method === 'POST' && url === '/dsh-tools/shortcut') {
           return respond(async () => {
             if (typeof createShortcut !== 'function') return json(502, { ok: false, error: 'shortcut-unavailable' })
             try {
@@ -151,17 +151,17 @@ export function createHandoffRoutes({
           })
         }
 
-        if (method === 'GET' && url === '/dsh-switch/health') {
+        if (method === 'GET' && url === '/dsh-tools/health') {
           return respond(async () => json(200, {
             health: typeof readHealth === 'function' ? await readHealth() : null,
           }))
         }
 
-        if (method === 'GET' && url === '/dsh-switch/interfaces') {
+        if (method === 'GET' && url === '/dsh-tools/interfaces') {
           return respond(async () => json(200, { interfaces: await readInterfaces() }))
         }
 
-        if (method === 'POST' && url === '/dsh-switch/report-test') {
+        if (method === 'POST' && url === '/dsh-tools/report-test') {
           return respond(async () => {
             const result = await test()
             return result?.ok
@@ -170,7 +170,7 @@ export function createHandoffRoutes({
           })
         }
 
-        if (method === 'POST' && url === '/dsh-switch/handoff') {
+        if (method === 'POST' && url === '/dsh-tools/handoff') {
           const parsed = JSON.parse(body ?? '{}')
           if (!nonce || parsed.nonce !== nonce || now() > expiresAt) return json(403, { error: 'bad-nonce' })
           nonce = null

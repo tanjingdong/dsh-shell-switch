@@ -16,7 +16,7 @@ export function resolvePaths(env = process.env, { platform = process.platform, e
     const home = env.DSH_HOME ?? posix.join(env.HOME ?? os.homedir(), '.dsh')
     const launcherDir = posix.join(home, 'launcher')
     const profilesDir = posix.join(home, 'profiles')
-    const sourceRoot = String(env.DSH_SWITCH_SOURCE ?? '').trim()
+    const sourceRoot = String(env.DSH_TOOLS_SOURCE ?? '').trim()
     const sourceCliEntry = sourceRoot ? posix.join(sourceRoot, 'apps', 'cli', 'src', 'bin.ts') : ''
     const appExe = String(env.DSH_APP ?? '').trim() || DEFAULT_LINUX_APP
     const debInstalled = exists(appExe)
@@ -24,7 +24,7 @@ export function resolvePaths(env = process.env, { platform = process.platform, e
     // deb 优先；否则源码可用时走源码；两者皆无时仍报 deb 缺失。
     const mode = debInstalled ? 'deb' : sourceInstalled ? 'source' : 'deb'
     const jsRuntime = mode === 'source'
-      ? (String(env.DSH_SWITCH_NODE ?? '').trim() || 'node')
+      ? (String(env.DSH_TOOLS_NODE ?? '').trim() || 'node')
       : appExe
     return {
       platform, mode, user: env.USER ?? '', home, launcherDir,

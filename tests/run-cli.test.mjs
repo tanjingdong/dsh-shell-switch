@@ -18,7 +18,7 @@ test('runCli 原样使用传入的 env，不再强制注入 ELECTRON_RUN_AS_NODE
     setImmediate(() => child.emit('exit', 0))
     return child
   }
-  const env = { PATH: '/usr/bin', DSH_SWITCH_SOURCE: '/src/dsh' }
+  const env = { PATH: '/usr/bin', DSH_TOOLS_SOURCE: '/src/dsh' }
   const result = await runCli('node', ['--import', 'tsx/esm', 'bin.ts'], { spawnFn, env })
   assert.equal(result.code, 0)
   assert.equal(seen.file, 'node')
@@ -45,11 +45,11 @@ test('runCli 捕获 stdout 并返回退出码', async () => {
   const child = fakeChild()
   const spawnFn = () => {
     setImmediate(() => {
-      child.stdout.emit('data', Buffer.from('plugins: dsh-shell-switch'))
+      child.stdout.emit('data', Buffer.from('plugins: dsh-shell-tools'))
       child.emit('exit', 2)
     })
     return child
   }
   const result = await runCli('e.exe', ['cli.js', '--dump-config'], { spawnFn, env: {} })
-  assert.deepEqual(result, { code: 2, stdout: 'plugins: dsh-shell-switch' })
+  assert.deepEqual(result, { code: 2, stdout: 'plugins: dsh-shell-tools' })
 })

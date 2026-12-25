@@ -114,7 +114,7 @@ test('the sidebar trigger keeps the host text color so the arrow stays visible',
 test('the bundle registers a row config page for its own row', () => {
   const row = mountBundle(loadBundle()).find((entry) => entry.name === 'plugins.row.config')
   assert.ok(row, 'must register into plugins.row.config')
-  assert.equal(row.key, 'dsh-shell-switch#dsh-shell-switch')
+  assert.equal(row.key, 'dsh-shell-tools#dsh-shell-tools')
 })
 
 test('the row config page renders the three channels and the webhook fields', () => {

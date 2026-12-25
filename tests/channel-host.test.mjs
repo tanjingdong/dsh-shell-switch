@@ -34,10 +34,10 @@ test('host 启动读取配置、路由读写配置并向 server 委托生命周�
     assert.equal(host.getConfig().autoOpen, false)
     assert.deepEqual(factory.calls, ['start'])
     const owner = { principal: { kind: 'owner' } }
-    const state = await host.routes.handle('GET', '/dsh-switch/channel/state', {}, owner, '')
+    const state = await host.routes.handle('GET', '/dsh-tools/channel/state', {}, owner, '')
     assert.equal(state.status, 200)
     assert.equal(JSON.parse(state.body).config.autoOpen, false)
-    const saved = await host.routes.handle('POST', '/dsh-switch/channel/config', {}, owner, JSON.stringify({
+    const saved = await host.routes.handle('POST', '/dsh-tools/channel/config', {}, owner, JSON.stringify({
       autoOpen: true, whitelist: { enabled: false, entries: [] },
     }))
     assert.equal(saved.status, 200)
@@ -61,8 +61,8 @@ test('createMount 同时挂载原有路由与通道路由', () => {
     { handle: async () => ({ status: 200, body: '{}' }) },
   )
   assert.equal(mount(host), undefined)
-  assert.ok(registered.includes('/dsh-switch/state'))
-  assert.ok(registered.includes('/dsh-switch/channel/state'))
+  assert.ok(registered.includes('/dsh-tools/state'))
+  assert.ok(registered.includes('/dsh-tools/channel/state'))
 })
 
 test('host 拒绝非法配置 POST 且不改变内存或磁盘配置', async () => {
@@ -83,7 +83,7 @@ test('host 拒绝非法配置 POST 且不改变内存或磁盘配置', async () 
     await host.start()
     const before = host.getConfig()
     assert.deepEqual(before, initial)
-    const saved = await host.routes.handle('POST', '/dsh-switch/channel/config', {}, { principal: { kind: 'owner' } }, JSON.stringify({
+    const saved = await host.routes.handle('POST', '/dsh-tools/channel/config', {}, { principal: { kind: 'owner' } }, JSON.stringify({
       autoOpen: true,
       maxPending: 0,
       defaultTimeoutMs: 60000,
@@ -111,7 +111,7 @@ test('host 保存配置时补齐默认值并写入磁盘', async () => {
   try {
     await host.start()
     const owner = { principal: { kind: 'owner' } }
-    const saved = await host.routes.handle('POST', '/dsh-switch/channel/config', {}, owner, JSON.stringify({
+    const saved = await host.routes.handle('POST', '/dsh-tools/channel/config', {}, owner, JSON.stringify({
       autoOpen: false,
       whitelist: { enabled: true, entries: [] },
     }))
@@ -251,13 +251,13 @@ test('createMount 挂载全部通道路由，并通过挂载 handler 校验配�
     assert.equal(handlers.size, ROUTE_PATHS.length + CHANNEL_ROUTE_PATHS.length)
     const owner = { principal: { kind: 'owner' } }
     const viewer = { principal: { kind: 'viewer' } }
-    const denied = await invoke(handlers, { path: '/dsh-switch/channel/state', peer: viewer })
+    const denied = await invoke(handlers, { path: '/dsh-tools/channel/state', peer: viewer })
     assert.equal(denied.status, 403)
-    const remoteOwner = await invoke(handlers, { path: '/dsh-switch/channel/state', peer: owner })
+    const remoteOwner = await invoke(handlers, { path: '/dsh-tools/channel/state', peer: owner })
     assert.equal(remoteOwner.status, 200)
     const rejected = await invoke(handlers, {
       method: 'POST',
-      path: '/dsh-switch/channel/config',
+      path: '/dsh-tools/channel/config',
       peer: owner,
       body: JSON.stringify({ maxPending: 0 }),
     })
@@ -268,14 +268,14 @@ test('createMount 挂载全部通道路由，并通过挂载 handler 校验配�
     assert.equal(configExists, false)
     const saved = await invoke(handlers, {
       method: 'POST',
-      path: '/dsh-switch/channel/config',
+      path: '/dsh-tools/channel/config',
       peer: owner,
       body: JSON.stringify({ autoOpen: false, whitelist: { enabled: false, entries: [] } }),
     })
     assert.equal(saved.status, 200)
     assert.equal(host.getConfig().autoOpen, false)
     assert.equal((await readChannelConfig(configFile)).autoOpen, false)
-    const recent = await invoke(handlers, { path: '/dsh-switch/channel/recent', peer: owner })
+    const recent = await invoke(handlers, { path: '/dsh-tools/channel/recent', peer: owner })
     assert.equal(recent.status, 200)
     assert.deepEqual(JSON.parse(recent.body).recent, [])
     await host.dispose()
@@ -293,7 +293,7 @@ test('host 将缓存列表和删除路由接到缓存实例', async () => {
   try {
     await host.start()
     const owner = { principal: { kind: 'owner' } }
-    const saved = await host.routes.handle('POST', '/dsh-switch/channel/config', {}, owner, JSON.stringify({
+    const saved = await host.routes.handle('POST', '/dsh-tools/channel/config', {}, owner, JSON.stringify({
       whitelist: { enabled: false, entries: [] },
     }))
     assert.equal(saved.status, 200)
@@ -308,7 +308,7 @@ test('host 将缓存列表和删除路由接到缓存实例', async () => {
     assert.equal(accepted.ok, true)
     assert.equal(host.broker.answer(accepted.id, { host: 'db.local' }, { ttlMinutes: 15, maxUses: 50 }).ok, true)
 
-    const listed = await host.routes.handle('GET', '/dsh-switch/channel/cache', {}, owner, '')
+    const listed = await host.routes.handle('GET', '/dsh-tools/channel/cache', {}, owner, '')
     assert.equal(listed.status, 200)
     const entries = JSON.parse(listed.body).entries
     assert.equal(entries.length, 1)
@@ -316,11 +316,11 @@ test('host 将缓存列表和删除路由接到缓存实例', async () => {
     assert.equal(JSON.stringify(entries).includes('db.local'), false)
 
     const removed = await host.routes.handle(
-      'POST', '/dsh-switch/channel/cache/delete', {}, owner, JSON.stringify({ id: entries[0].id }),
+      'POST', '/dsh-tools/channel/cache/delete', {}, owner, JSON.stringify({ id: entries[0].id }),
     )
     assert.equal(removed.status, 200)
     const missing = await host.routes.handle(
-      'POST', '/dsh-switch/channel/cache/delete', {}, owner, JSON.stringify({ id: entries[0].id }),
+      'POST', '/dsh-tools/channel/cache/delete', {}, owner, JSON.stringify({ id: entries[0].id }),
     )
     assert.equal(missing.status, 404)
     await host.dispose()

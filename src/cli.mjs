@@ -155,7 +155,7 @@ export async function runReport({ paths, info, deps = {} } = {}) {
 /** The no-argument menu. */
 export function renderMenu() {
   return [
-    'DSH 外壳切换器',
+    'DSH 外壳工具',
     '',
     '  1) 启动 GUI',
     '  2) 启动 WEB 服务',

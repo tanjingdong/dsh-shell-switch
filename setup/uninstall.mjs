@@ -19,7 +19,7 @@ export async function uninstall({
   const cli = dshCommand(paths)
   const removed = await run(cli.command, [
     ...cli.prefix,
-    'plugin', '--profile', 'desktop', 'remove', 'dsh-shell-switch',
+    'plugin', '--profile', 'desktop', 'remove', 'dsh-shell-tools',
   ], { env: cli.env, cwd: cli.cwd })
   if (removed.code !== 0) throw new Error(`卸载失败（退出码 ${removed.code}）`)
   return true

@@ -85,7 +85,7 @@ test('client 注册 shell.overlay 安全交互入口', () => {
       inject: (name, mount) => { mount(); return () => {} },
     },
   })
-  assert.ok(entries.some((entry) => entry.name === 'shell.overlay' && entry.id === 'dsh-shell-switch-channel'))
+  assert.ok(entries.some((entry) => entry.name === 'shell.overlay' && entry.id === 'dsh-shell-tools-channel'))
 })
 
 test('字段初始值和前端校验函数', () => {

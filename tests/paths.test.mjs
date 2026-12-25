@@ -39,8 +39,8 @@ test('Linux deb 模式：/opt 优先，jsRuntime 是应用可执行文件', () =
   assert.equal(p.launcherScript, '/home/u/.dsh/launcher/dsh-start.sh')
 })
 
-test('Linux source 模式：deb 不存在时使用 DSH_SWITCH_SOURCE', () => {
-  const linuxEnv = { HOME: '/home/u', DSH_SWITCH_SOURCE: '/src/dsh', DSH_SWITCH_NODE: '/src/dsh/dev_tools/.tools/node/bin/node' }
+test('Linux source 模式：deb 不存在时使用 DSH_TOOLS_SOURCE', () => {
+  const linuxEnv = { HOME: '/home/u', DSH_TOOLS_SOURCE: '/src/dsh', DSH_TOOLS_NODE: '/src/dsh/dev_tools/.tools/node/bin/node' }
   const present = new Set(['/src/dsh/apps/cli/src/bin.ts', '/src/dsh/dev_tools/.tools/node/bin/node'])
   const p = resolvePaths(linuxEnv, { platform: 'linux', exists: (t) => present.has(t) })
   assert.equal(p.mode, 'source')

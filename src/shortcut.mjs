@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import path from 'node:path'
 
-export const SHORTCUT_NAME = 'DSH 外壳切换.lnk'
+export const SHORTCUT_NAME = 'DSH 外壳工具.lnk'
 
 /**
  * What the desktop shortcut points at: the menu wrapper, not the bare launcher,
@@ -9,7 +9,7 @@ export const SHORTCUT_NAME = 'DSH 外壳切换.lnk'
  * is the package root, which is also where the launcher scripts live.
  */
 export function shortcutSpec(root) {
-  return { target: path.join(root, 'dsh-switch-menu.cmd'), dir: root }
+  return { target: path.join(root, 'dsh-tools-menu.cmd'), dir: root }
 }
 
 /**
@@ -26,11 +26,11 @@ export function shortcutScript() {
     `$path = Join-Path $desktop '${SHORTCUT_NAME}'`,
     '$shell = New-Object -ComObject WScript.Shell',
     '$link = $shell.CreateShortcut($path)',
-    '$link.TargetPath = $env:DSH_SWITCH_TARGET',
-    '$link.WorkingDirectory = $env:DSH_SWITCH_DIR',
+    '$link.TargetPath = $env:DSH_TOOLS_TARGET',
+    '$link.WorkingDirectory = $env:DSH_TOOLS_DIR',
     "$link.Arguments = ''",
     '$link.WindowStyle = 1',
-    "$link.Description = 'DSH 外壳切换'",
+    "$link.Description = 'DSH 外壳工具'",
     '$link.Save()',
     // Trusting Save() silently is how a missing shortcut goes unnoticed.
     'if (-not (Test-Path $path)) { Write-Error "快捷方式没有生成：$path"; exit 1 }',
@@ -52,7 +52,7 @@ export const REMOVE_SCRIPT = [
   'if (-not (Test-Path $path)) { Write-Output "missing"; exit 0 }',
   '$shell = New-Object -ComObject WScript.Shell',
   '$actual = $shell.CreateShortcut($path).TargetPath',
-  'if ($actual -ieq $env:DSH_SWITCH_TARGET) { Remove-Item $path -Force; Write-Output "removed"; exit 0 }',
+  'if ($actual -ieq $env:DSH_TOOLS_TARGET) { Remove-Item $path -Force; Write-Output "removed"; exit 0 }',
   'Write-Output "kept"',
 ].join('; ')
 
@@ -73,7 +73,7 @@ export async function createDesktopShortcut({
   const { stdout } = await run(
     'powershell.exe',
     ['-NoProfile', '-STA', '-Command', shortcutScript()],
-    { env: { ...env, DSH_SWITCH_TARGET: String(target), DSH_SWITCH_DIR: String(dir ?? '') } },
+    { env: { ...env, DSH_TOOLS_TARGET: String(target), DSH_TOOLS_DIR: String(dir ?? '') } },
   )
   const created = stdout.trim().split(/\r?\n/).pop() ?? ''
   // A silent success that produced no file is worse than a loud failure.
@@ -91,7 +91,7 @@ export async function removeDesktopShortcut({
   const { stdout } = await run(
     'powershell.exe',
     ['-NoProfile', '-STA', '-Command', REMOVE_SCRIPT],
-    { env: { ...env, DSH_SWITCH_TARGET: String(target) } },
+    { env: { ...env, DSH_TOOLS_TARGET: String(target) } },
   )
   const status = String(stdout ?? '').trim().split(/\r?\n/).pop()
   return status === 'removed' || status === 'missing' ? status : 'kept'

@@ -1,7 +1,7 @@
 # 发布就绪评估（2026-11-08）
 
 > **阶段 1 进展（同日）**：单包重构完成（仓库根即 bundle，`plugin/` 已并入根）、元数据 / `LICENSE` / CI / README 重写 / CHANGELOG 已落地。
-> 仓库已确定为 `https://github.com/tanjingdong/dsh-shell-switch`，许可证 The Unlicense，版本 1.0.0。
+> 仓库已确定为 `https://github.com/tanjingdong/dsh-shell-tools`，许可证 The Unlicense，版本 1.0.0。
 > 仍缺：本地配置 `origin` 后的首次推送（需要仓库凭据），以及阶段 2 的 `setup`/`doctor`/兼容检查。
 > 迁移注意：旧 profile 里的 `link:` 指向已删除的 `plugin/`，升级后必须重跑 `node setup\install.mjs` 再重启外壳。
 
@@ -18,14 +18,14 @@
 
 2. **安装/卸载没有面向用户的一步到位**
    现在要：关掉两个外壳 → `node setup\cutover.mjs` → `node setup\install.mjs`。市场装完插件后，用户仍必须自己跑 cutover 才能让 web 与 desktop 共享 profile，否则插件装了也不生效。
-   建议：`dsh-switch setup` 一条命令完成"检查外壳关闭 → 建联接 → 装插件 → 校验"，失败可回滚；配套 `dsh-switch uninstall`。
+   建议：`dsh-tools setup` 一条命令完成"检查外壳关闭 → 建联接 → 装插件 → 校验"，失败可回滚；配套 `dsh-tools uninstall`。
 
 3. **没有 DSH 兼容性护栏**
    我们依赖一批内部约定：`plugins.row.config` 槽位、`webServer.register({kind:'exact'})`、`ctx.inject` 回调返回值语义（曾因此挂掉全部路由）、`%USERPROFILE%\.dsh\launcher` 路径、宿主以 `--expose-internals` 启动。
-   建议：仿 `superpowers-dsh` 的 `check-dsh-compat.mjs`，读 DSH 版本并探测关键 API，`dsh-switch doctor` 直接报红。
+   建议：仿 `superpowers-dsh` 的 `check-dsh-compat.mjs`，读 DSH 版本并探测关键 API，`dsh-tools doctor` 直接报红。
 
 4. **没有自我诊断命令**
-   `dsh-switch doctor` 应能回答：安装路径存在吗、app.asar 在吗、profile 是联接吗、插件在 `--dump-config` 里吗、端口被占了吗、有没有残留 relay/host、日志在哪。
+   `dsh-tools doctor` 应能回答：安装路径存在吗、app.asar 在吗、profile 是联接吗、插件在 `--dump-config` 里吗、端口被占了吗、有没有残留 relay/host、日志在哪。
    这次的 403、404、快捷方式关窗三个问题，都属于"如果有 doctor 用户能自己定位"的类型。
 
 5. **首次使用引导**
@@ -49,7 +49,7 @@
 ## 三、建议的最小发布路线
 
 - **阶段 1（阻断项）**：单包重构 → 元数据 + LICENSE → CI → README 重写 → 打 tag 推 GitHub。
-- **阶段 2（可用性）**：`dsh-switch setup` / `doctor` / 兼容检查 / CHANGELOG → 市场私测。
+- **阶段 2（可用性）**：`dsh-tools setup` / `doctor` / 兼容检查 / CHANGELOG → 市场私测。
 - **阶段 3**：公开。
 
 ## 四、风险清单

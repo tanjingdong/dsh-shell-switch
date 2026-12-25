@@ -41,8 +41,8 @@ test('Linux 同时写入应用菜单与桌面目录下的 .desktop，权限 0755
     fsImpl,
   })
   assert.deepEqual(files, {
-    applications: '/home/u/.local/share/applications/dsh-shell-switch.desktop',
-    desktop: '/home/u/桌面/dsh-shell-switch.desktop',
+    applications: '/home/u/.local/share/applications/dsh-shell-tools.desktop',
+    desktop: '/home/u/桌面/dsh-shell-tools.desktop',
   })
   assert.deepEqual(writes.map(([file]) => file).sort(), [files.applications, files.desktop].sort())
   assert.equal(chmods.length, 2)
@@ -109,27 +109,27 @@ test('Linux 无 XDG_DESKTOP_DIR 时用 xdg-user-dir 探测桌面目录', () => {
     },
   })
   assert.deepEqual(calls, [['xdg-user-dir', ['DESKTOP']]])
-  assert.equal(files.desktop, '/home/u/桌面/dsh-shell-switch.desktop')
+  assert.equal(files.desktop, '/home/u/桌面/dsh-shell-tools.desktop')
 })
 
 test('Linux 桌面目录探测失败、为空或等于主目录时回退 ~/Desktop', () => {
   const fallback = { home: '/home/u', env: {} }
   assert.equal(
     linuxMenuPaths({ ...fallback, run: () => { throw new Error('xdg-user-dir 不存在') } }).desktop,
-    '/home/u/Desktop/dsh-shell-switch.desktop',
+    '/home/u/Desktop/dsh-shell-tools.desktop',
   )
   assert.equal(
     linuxMenuPaths({ ...fallback, run: () => ({ stdout: '  \n' }) }).desktop,
-    '/home/u/Desktop/dsh-shell-switch.desktop',
+    '/home/u/Desktop/dsh-shell-tools.desktop',
   )
   // 未配置桌面目录时 xdg-user-dir 会直接返回 $HOME，不能当成桌面。
   assert.equal(
     linuxMenuPaths({ ...fallback, run: () => ({ stdout: '/home/u\n' }) }).desktop,
-    '/home/u/Desktop/dsh-shell-switch.desktop',
+    '/home/u/Desktop/dsh-shell-tools.desktop',
   )
   assert.equal(
     linuxMenuPaths({ ...fallback, run: () => ({ stdout: '/home/u/\n' }) }).desktop,
-    '/home/u/Desktop/dsh-shell-switch.desktop',
+    '/home/u/Desktop/dsh-shell-tools.desktop',
   )
 })
 
@@ -151,7 +151,7 @@ test('Windows 先查询真实桌面目录，再用 PowerShell 创建快捷方式
     scriptPath: "C:\\Users\\o'brien$\\launcher\\dsh-start.cmd",
     run: windowsRun(calls, "C:\\Users\\o'brien$\\Desktop"),
   })
-  assert.equal(files.shortcut, "C:\\Users\\o'brien$\\Desktop\\DSH 外壳切换.lnk")
+  assert.equal(files.shortcut, "C:\\Users\\o'brien$\\Desktop\\DSH 外壳工具.lnk")
   assert.equal(calls.length, 2)
   // 第一步查询桌面目录，PowerShell 会跟随 OneDrive 等重定向；
   // 必须先切 UTF-8 输出，否则中文桌面路径会被按 OEM 代码页读成乱码。
@@ -163,7 +163,7 @@ test('Windows 先查询真实桌面目录，再用 PowerShell 创建快捷方式
   assert.match(script, /TargetPath/)
   assert.match(script, /Test-Path -LiteralPath/)
   // 单引号字符串内的单引号双写，$ 保持字面。
-  assert.ok(script.includes("'C:\\Users\\o''brien$\\Desktop\\DSH 外壳切换.lnk'"))
+  assert.ok(script.includes("'C:\\Users\\o''brien$\\Desktop\\DSH 外壳工具.lnk'"))
   assert.ok(script.includes("$s.TargetPath='C:\\Users\\o''brien$\\launcher\\dsh-start.cmd'"))
   // 菜单快捷方式不带参数，双击启动器即进入菜单。
   assert.ok(!script.includes('Arguments'))
@@ -178,8 +178,8 @@ test('Windows 桌面被重定向时使用 PowerShell 返回的桌面目录', asy
     scriptPath: 'C:\\Users\\u\\launcher\\dsh-start.cmd',
     run: windowsRun(calls, 'D:\\OneDrive\\桌面'),
   })
-  assert.equal(files.shortcut, 'D:\\OneDrive\\桌面\\DSH 外壳切换.lnk')
-  assert.ok(calls[1][1].join(' ').includes("'D:\\OneDrive\\桌面\\DSH 外壳切换.lnk'"))
+  assert.equal(files.shortcut, 'D:\\OneDrive\\桌面\\DSH 外壳工具.lnk')
+  assert.ok(calls[1][1].join(' ').includes("'D:\\OneDrive\\桌面\\DSH 外壳工具.lnk'"))
 })
 
 test('windowsDesktopDir 查询失败或返回空时回退 <home>\\Desktop', () => {
@@ -194,10 +194,10 @@ test('windowsDesktopDir 查询失败或返回空时回退 <home>\\Desktop', () =
 })
 
 test('windowsShortcutPath 固定指向用户桌面下的中文名 .lnk', () => {
-  assert.equal(windowsShortcutPath({ home: 'C:\\Users\\u' }), 'C:\\Users\\u\\Desktop\\DSH 外壳切换.lnk')
+  assert.equal(windowsShortcutPath({ home: 'C:\\Users\\u' }), 'C:\\Users\\u\\Desktop\\DSH 外壳工具.lnk')
   assert.equal(
     windowsShortcutPath({ home: 'C:\\Users\\u', desktopDir: 'D:\\桌面' }),
-    'D:\\桌面\\DSH 外壳切换.lnk',
+    'D:\\桌面\\DSH 外壳工具.lnk',
   )
 })
 
@@ -237,7 +237,7 @@ test('Windows 卸载：快捷方式仍指向启动器时删除', async () => {
     scriptPath,
     run: windowsRemoveRun(calls, 'D:\\OneDrive\\桌面', 'removed'),
   })
-  assert.equal(files.shortcut, 'D:\\OneDrive\\桌面\\DSH 外壳切换.lnk')
+  assert.equal(files.shortcut, 'D:\\OneDrive\\桌面\\DSH 外壳工具.lnk')
   assert.deepEqual({ removed: files.removed, kept: files.kept }, { removed: true, kept: false })
   assert.equal(calls.length, 2)
   assert.match(calls[0][1].join(' '), /OutputEncoding/)
@@ -248,7 +248,7 @@ test('Windows 卸载：快捷方式仍指向启动器时删除', async () => {
   assert.match(script, /-ieq/)
   assert.match(script, /Test-Path -LiteralPath/)
   assert.match(script, /Remove-Item -LiteralPath/)
-  assert.ok(script.includes("'D:\\OneDrive\\桌面\\DSH 外壳切换.lnk'"))
+  assert.ok(script.includes("'D:\\OneDrive\\桌面\\DSH 外壳工具.lnk'"))
   assert.ok(script.includes("'C:\\Users\\u\\.dsh\\launcher\\dsh-start.cmd'"))
 })
 

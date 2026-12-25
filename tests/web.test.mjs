@@ -225,7 +225,7 @@ test('showUrlDialog runs the script through cmd so a detached powershell execute
   const script = Buffer.from(encoded, 'base64').toString('utf16le')
   assert.match(script, /MessageBox/)
   assert.ok(!script.includes('Set-Clipboard'), 'the dialog no longer copies by itself')
-  assert.equal(call.options.env.DSH_SWITCH_URL, 'http://127.0.0.1:3080/?token=abc')
+  assert.equal(call.options.env.DSH_TOOLS_URL, 'http://127.0.0.1:3080/?token=abc')
   assert.equal(call.options.detached, true)
   // The dialog must not inherit a pipe from the launcher either.
   assert.equal(typeof call.options.stdio[1], 'number')
@@ -242,7 +242,7 @@ test('copyToClipboard runs only the clipboard half', () => {
   const script = Buffer.from(encoded, 'base64').toString('utf16le')
   assert.match(script, /Set-Clipboard/)
   assert.ok(!script.includes('MessageBox'))
-  assert.equal(call.options.env.DSH_SWITCH_URL, 'http://127.0.0.1:3080/?token=abc')
+  assert.equal(call.options.env.DSH_TOOLS_URL, 'http://127.0.0.1:3080/?token=abc')
 })
 
 test('stopWeb kills the relay process before the host', async () => {

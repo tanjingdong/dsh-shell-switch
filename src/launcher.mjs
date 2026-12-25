@@ -48,7 +48,7 @@ export async function detectCurrent({
 export async function fetchBusy({ port, fetchImpl = globalThis.fetch, timeoutMs = 2000 } = {}) {
   if (!port) return null
   try {
-    const response = await fetchImpl(`http://127.0.0.1:${port}/dsh-switch/state`, {
+    const response = await fetchImpl(`http://127.0.0.1:${port}/dsh-tools/state`, {
       signal: AbortSignal.timeout(timeoutMs),
     })
     if (!response.ok) return null
@@ -147,7 +147,7 @@ export async function waitForClient({
   throw new LauncherError(
     'client-not-ready',
     '桌面客户端没有在预期时间内就绪（未发现 dsh-desktop-host 或其监听端口）。'
-    + '可手动打开客户端，或重新运行 dsh-switch client',
+    + '可手动打开客户端，或重新运行 dsh-tools client',
   )
 }
 
@@ -253,7 +253,7 @@ export async function switchTo(target, deps) {
   throw new LauncherError(
     'start-failed',
     `${target} 连续 3 次启动失败：${lastError?.message ?? lastError}\n`
-    + '现在没有任何外壳在运行。可重试：dsh-switch web  或  dsh-switch client',
+    + '现在没有任何外壳在运行。可重试：dsh-tools web  或  dsh-tools client',
   )
 }
 

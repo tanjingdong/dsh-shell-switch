@@ -278,7 +278,7 @@ test('提交时清空的默认可选字段以显式 null 发送', async () => {
   assert.ok(form)
   form.props.onSubmit({ preventDefault() {} })
   await flush()
-  const answer = calls.find((call) => call.url === '/dsh-switch/channel/answer')
+  const answer = calls.find((call) => call.url === '/dsh-tools/channel/answer')
   assert.ok(answer)
   const body = JSON.parse(answer.init.body)
   assert.equal(body.values.note, null)
@@ -340,7 +340,7 @@ test('channelPollState 保存 ETag、发送 If-None-Match 并在 304 返回 null
 
   const first = await poll()
   assert.equal(first.requests[0].id, 'r1')
-  assert.equal(requests[0].url, '/dsh-switch/channel/state')
+  assert.equal(requests[0].url, '/dsh-tools/channel/state')
   assert.equal(requests[0].headers?.['If-None-Match'], undefined)
 
   assert.equal(await poll(), null)
@@ -434,7 +434,7 @@ test('Escape 由文档级监听处理取消与关闭且不会重复触发', asyn
 
   document.dispatch('keydown', { key: 'Escape', stopPropagation() {} })
   await flush()
-  assert.equal(calls.filter((call) => call.url === '/dsh-switch/channel/cancel').length, 1)
+  assert.equal(calls.filter((call) => call.url === '/dsh-tools/channel/cancel').length, 1)
 
   harness.unmount()
   assert.equal(document.listeners.get('keydown')?.size || 0, 0)
@@ -672,7 +672,7 @@ test('勾选缓存并提交时 /answer 携带 cache 选项', async () => {
   harness.commit()
   findNode(tree, (node) => node.type === 'form').props.onSubmit({ preventDefault() {} })
   await flush()
-  const answer = calls.find((call) => call.url === '/dsh-switch/channel/answer')
+  const answer = calls.find((call) => call.url === '/dsh-tools/channel/answer')
   assert.ok(answer)
   const body = JSON.parse(answer.init.body)
   assert.deepEqual(body, { id: 'r1', values: { host: 'db' }, cache: { ttlMinutes: 15, maxUses: 50 } })

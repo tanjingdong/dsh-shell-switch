@@ -10,14 +10,14 @@ test('the shortcut script creates a lnk in the real desktop folder', () => {
   assert.match(script, /UTF8Encoding/)
   assert.match(script, /GetFolderPath\('Desktop'\)/)
   assert.match(script, /CreateShortcut/)
-  assert.match(script, /\$env:DSH_SWITCH_TARGET/)
-  assert.match(script, /\$env:DSH_SWITCH_DIR/)
+  assert.match(script, /\$env:DSH_TOOLS_TARGET/)
+  assert.match(script, /\$env:DSH_TOOLS_DIR/)
   assert.ok(script.includes(SHORTCUT_NAME))
 })
 
 test('the shortcut points at the menu wrapper, which waits for a key', () => {
   const spec = shortcutSpec('F:\\repo')
-  assert.equal(spec.target, 'F:\\repo\\dsh-switch-menu.cmd')
+  assert.equal(spec.target, 'F:\\repo\\dsh-tools-menu.cmd')
   assert.equal(spec.dir, 'F:\\repo')
 })
 
@@ -25,18 +25,18 @@ test('creating the shortcut passes the target through the environment', async ()
   const calls = []
   const run = async (file, args, options) => {
     calls.push({ file, args, options })
-    return { stdout: 'C:\\Users\\x\\Desktop\\DSH 外壳切换.lnk' }
+    return { stdout: 'C:\\Users\\x\\Desktop\\DSH 外壳工具.lnk' }
   }
   const result = await createDesktopShortcut({
-    target: 'F:\\repo\\dsh-switch.cmd',
+    target: 'F:\\repo\\dsh-tools.cmd',
     dir: 'F:\\repo',
     run,
     env: {},
   })
   assert.equal(calls[0].file, 'powershell.exe')
-  assert.equal(calls[0].options.env.DSH_SWITCH_TARGET, 'F:\\repo\\dsh-switch.cmd')
-  assert.equal(calls[0].options.env.DSH_SWITCH_DIR, 'F:\\repo')
-  assert.equal(result, 'C:\\Users\\x\\Desktop\\DSH 外壳切换.lnk')
+  assert.equal(calls[0].options.env.DSH_TOOLS_TARGET, 'F:\\repo\\dsh-tools.cmd')
+  assert.equal(calls[0].options.env.DSH_TOOLS_DIR, 'F:\\repo')
+  assert.equal(result, 'C:\\Users\\x\\Desktop\\DSH 外壳工具.lnk')
 })
 
 test('the shortcut script verifies the file exists before reporting success', () => {
@@ -67,7 +67,7 @@ test('a failing creation rejects with the PowerShell error', async () => {
 })
 
 test('the removal script only deletes a shortcut that points at us', () => {
-  assert.match(REMOVE_SCRIPT, /-ieq \$env:DSH_SWITCH_TARGET/)
+  assert.match(REMOVE_SCRIPT, /-ieq \$env:DSH_TOOLS_TARGET/)
   assert.match(REMOVE_SCRIPT, /Remove-Item/)
   assert.match(REMOVE_SCRIPT, /UTF8Encoding/)
   assert.ok(REMOVE_SCRIPT.includes(SHORTCUT_NAME))

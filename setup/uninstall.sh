@@ -2,7 +2,7 @@
 set -eu
 BASE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PLUGIN_ROOT=$(dirname "$BASE")
-JS="${DSH_SWITCH_NODE:-}"
+JS="${DSH_TOOLS_NODE:-}"
 if [ -z "$JS" ] && [ -x /opt/deepseek-harness/deepseek-harness ]; then
   JS=/opt/deepseek-harness/deepseek-harness
   export ELECTRON_RUN_AS_NODE=1

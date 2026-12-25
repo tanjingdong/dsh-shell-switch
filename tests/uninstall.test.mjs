@@ -17,7 +17,7 @@ test('uninstall removes the plugin from the desktop profile', async () => {
   const run = async (file, args) => { calls.push(args.join(' ')); return { code: 0, stdout: '' } }
   await uninstall({ paths, exists, detect: async () => null, run })
   assert.equal(calls.length, 1)
-  assert.match(calls[0], /plugin --profile desktop remove dsh-shell-switch/)
+  assert.match(calls[0], /plugin --profile desktop remove dsh-shell-tools/)
 })
 
 test('uninstall refuses to touch a profile while a shell is running', async () => {
@@ -51,7 +51,7 @@ test('源码模式用 node + tsx 卸载源码入口，并在 DSH 仓库根目录
   assert.deepEqual(calls[0].args.slice(0, 3), ['--import', 'tsx/esm', '-e'])
   assert.match(calls[0].args[3], /manageDesktopProfile/)
   assert.equal(calls[0].args[4], '--')
-  assert.deepEqual(calls[0].args.slice(5), ['plugin', '--profile', 'desktop', 'remove', 'dsh-shell-switch'])
+  assert.deepEqual(calls[0].args.slice(5), ['plugin', '--profile', 'desktop', 'remove', 'dsh-shell-tools'])
   assert.equal(calls[0].env.ELECTRON_RUN_AS_NODE, undefined)
   assert.equal(calls[0].cwd, '/src')
 })
@@ -64,7 +64,7 @@ test('应用/deb 模式用 exe 卸载打包 CLI 并设置 ELECTRON_RUN_AS_NODE',
   }
   await uninstall({ paths: { ...paths, mode: 'deb' }, exists, detect: async () => null, run })
   assert.equal(calls[0].file, 'e.exe')
-  assert.deepEqual(calls[0].args, ['--expose-internals', 'cli.js', 'plugin', '--profile', 'desktop', 'remove', 'dsh-shell-switch'])
+  assert.deepEqual(calls[0].args, ['--expose-internals', 'cli.js', 'plugin', '--profile', 'desktop', 'remove', 'dsh-shell-tools'])
   assert.equal(calls[0].env.ELECTRON_RUN_AS_NODE, '1')
   assert.equal(calls[0].cwd, undefined)
 })

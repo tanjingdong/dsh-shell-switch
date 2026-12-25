@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { desktopExec, psQuote } from './autostart.mjs'
 
 // Linux 菜单项文件名：应用菜单与桌面目录共用同一份内容。
-export const MENU_FILE = 'dsh-shell-switch.desktop'
+export const MENU_FILE = 'dsh-shell-tools.desktop'
 
 // 默认命令执行器：同步运行外部命令，非零退出码视为失败，优先带出启动错误信息。
 // windowsHide 与自启模块一致，避免 Windows 下闪出控制台窗口。
@@ -39,7 +39,7 @@ export const execValue = desktopExec
 
 // 菜单入口：Terminal=true 打开终端，Exec 不带参数，双击后进入 8 项菜单。
 export function desktopEntry(scriptPath) {
-  return ['[Desktop Entry]', 'Type=Application', 'Name=DeepSeek Harness', 'Comment=DSH 外壳切换器', `Exec=${execValue(scriptPath)}`, 'Icon=deepseek-harness', 'Terminal=true', 'Categories=Development;', ''].join('\n')
+  return ['[Desktop Entry]', 'Type=Application', 'Name=DeepSeek Harness', 'Comment=DSH 外壳工具', `Exec=${execValue(scriptPath)}`, 'Icon=deepseek-harness', 'Terminal=true', 'Categories=Development;', ''].join('\n')
 }
 
 /**
@@ -61,7 +61,7 @@ export function windowsDesktopDir({ home, run = defaultRun }) {
 
 // Windows 桌面快捷方式落点：默认用户主目录下的 Desktop（Unicode 文件名）。
 export function windowsShortcutPath({ home, desktopDir = path.win32.join(home, 'Desktop') }) {
-  return path.win32.join(desktopDir, 'DSH 外壳切换.lnk')
+  return path.win32.join(desktopDir, 'DSH 外壳工具.lnk')
 }
 
 /**

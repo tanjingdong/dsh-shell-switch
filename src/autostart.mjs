@@ -16,7 +16,7 @@ import { spawnSync } from 'node:child_process'
  */
 export function autostartFile({ platform, home, env }) {
   if (platform === 'linux') {
-    return path.posix.join(home, '.config', 'autostart', 'dsh-shell-switch-web.desktop')
+    return path.posix.join(home, '.config', 'autostart', 'dsh-shell-tools-web.desktop')
   }
   return path.win32.join(env.APPDATA ?? '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'DSH Web.lnk')
 }

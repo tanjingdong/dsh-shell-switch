@@ -32,7 +32,7 @@ C3、C6、C7 与 I1–I15 全部处理，每一项都是先写失败测试再实
 
 - **I1** `fetchBusy` 忽略 `known:false`（`src/launcher.mjs:13-25`）→ 读不到状态被当成空闲。`body.known === false` 时返回 `null`。
 - **I2** 端口被占只打印"换一个"却仍用旧端口（`src/cli.mjs:87-90`）→ 占用时改调 `findFreePort`。
-- **I3** `dsh-switch stop` 停不了 launcher 起的客户端（`src/cli.mjs:79-84`，pid 写 0）→ 用 `listProcesses()` 查。
+- **I3** `dsh-tools stop` 停不了 launcher 起的客户端（`src/cli.mjs:79-84`，pid 写 0）→ 用 `listProcesses()` 查。
 - **I4** 菜单无法 client→web（没有 `--force` 入口）→ 菜单确认后传 force；或实现 PID→监听端口查询。
 - **I5** 客户端"启动成功"未验证（`src/cli.mjs:102-106`）→ 轮询确认 host 进程与监听。
 - **I6** UI spawn 无错误处理、无 node 回退、输出被丢弃（`plugin/index.mjs:16-25`）→ 挂 `error` 事件、写日志。

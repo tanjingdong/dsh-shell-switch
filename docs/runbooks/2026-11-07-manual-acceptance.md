@@ -14,17 +14,17 @@
 约定：
 
 ```powershell
-cd F:\DSH-default-workspace\dsh-shell-switch
+cd F:\DSH-default-workspace\dsh-shell-tools
 ```
 
-下文 `dsh-switch` 指 `.\dsh-switch.cmd`（等价于 `node src\cli.mjs`）。
+下文 `dsh-tools` 指 `.\dsh-tools.cmd`（等价于 `node src\cli.mjs`）。
 
 ---
 
 ## 0. 先看当前实际状态（只读，安全）
 
 ```powershell
-.\dsh-switch.cmd status
+.\dsh-tools.cmd status
 Get-ChildItem "$env:USERPROFILE\.dsh\launcher"
 ```
 
@@ -41,9 +41,9 @@ Get-ChildItem "$env:USERPROFILE\.dsh\launcher"
 第 1 次 `stop` 关客户端，第 2 次 `stop` 关 Web（因为检测优先客户端）：
 
 ```powershell
-.\dsh-switch.cmd stop          # 关桌面客户端：host + Electron 外壳一起结束
-.\dsh-switch.cmd stop          # 再跑一次，关掉 Web host
-.\dsh-switch.cmd status        # 期望：当前：没有外壳在运行
+.\dsh-tools.cmd stop          # 关桌面客户端：host + Electron 外壳一起结束
+.\dsh-tools.cmd stop          # 再跑一次，关掉 Web host
+.\dsh-tools.cmd status        # 期望：当前：没有外壳在运行
 ```
 
 - 停止客户端时会先提示「未保存的内容可能丢失」；想立刻结束用 `stop --now`。
@@ -67,7 +67,7 @@ node setup\cutover.mjs
 **把这个备份路径记下来**，第 10 步回滚要用。
 
 - 若提示「请先关闭桌面客户端与 Web 外壳」→ 回第 1 步，说明还有 host 活着。
-- 若提示「desktop profile 不存在」→ 说明桌面客户端从没正常启动过，先 `.\dsh-switch.cmd client` 一次再重来。
+- 若提示「desktop profile 不存在」→ 说明桌面客户端从没正常启动过，先 `.\dsh-tools.cmd client` 一次再重来。
 - 注意：联接之后 `profiles\web` 就是 `profiles\desktop`。**你以前只在 Web 里装过的东西现在留在 `web.bak-*` 备份目录里**，不会自动合并；需要的话得重新装到 desktop profile。
 
 可以自查：
@@ -89,28 +89,28 @@ node setup\install.mjs
 
 期望：`插件已安装进 desktop profile`。
 
-它内部做了三件事：`plugin --profile desktop add link:<仓库>\plugin`、`--profile web --dump-config`（必须退出码 0）、并且**断言 dump 里出现 `dsh-shell-switch`**。所以这一步通过就说明插件确实落在两个外壳都会读的地方。
+它内部做了三件事：`plugin --profile desktop add link:<仓库>\plugin`、`--profile web --dump-config`（必须退出码 0）、并且**断言 dump 里出现 `dsh-shell-tools`**。所以这一步通过就说明插件确实落在两个外壳都会读的地方。
 
-- 不通过：「安装失败（退出码 N）」→ 把 N 和日志发我；「没有出现在 … dump-config 中」→ 说明 profile 路径不对，先看 `%USERPROFILE%\.dsh\profiles\desktop\package.json` 里有没有 `dsh-shell-switch`。
+- 不通过：「安装失败（退出码 N）」→ 把 N 和日志发我；「没有出现在 … dump-config 中」→ 说明 profile 路径不对，先看 `%USERPROFILE%\.dsh\profiles\desktop\package.json` 里有没有 `dsh-shell-tools`。
 
 ---
 
 ## 4. 起桌面客户端并看侧栏
 
 ```powershell
-.\dsh-switch.cmd client
+.\dsh-tools.cmd client
 ```
 
 期望：
 
 - Electron 窗口出现；
 - `%USERPROFILE%\.dsh\launcher\state.json` 出现，含 `"mode": "client"`、`"pid"`（host）、`"port"`（我这边实测桌面 host 的监听端口是 **6990**）、`"shellPid"`；
-- `.\dsh-switch.cmd status` 显示 `当前：client（端口 6990）`。
+- `.\dsh-tools.cmd status` 显示 `当前：client（端口 6990）`。
 
 验收点（本轮 I5/C7 的核心）：**现在不是"窗口弹出来就算成功"，而是 host 出现且它真的拥有监听端口才算**。做满 20 秒 × 3 次仍不满足会报 `client-not-ready`。
 
 - 不通过：
-  - 报 `client-not-ready` 且任务管理器里已有 `DeepSeek Harness.exe` → 大概率是单实例残留，先 `.\dsh-switch.cmd stop --now` 再试；
+  - 报 `client-not-ready` 且任务管理器里已有 `DeepSeek Harness.exe` → 大概率是单实例残留，先 `.\dsh-tools.cmd stop --now` 再试；
   - `spawn-failed` → 检查 `paths.exe`（默认 `%LOCALAPPDATA%\Programs\DeepSeek Harness\DeepSeek Harness.exe`）是否存在。
 
 窗口起来后：**侧栏底部应出现「⇄」按钮**，点开有「桌面客户端 / 浏览器 Web」两项。
@@ -123,7 +123,7 @@ node setup\install.mjs
 
 在桌面客户端里点「⇄」→「浏览器 Web」：
 
-- 若提示「有回合正在运行」或「无法确认是否空闲」→ 点「仍然切换」。这是预期行为：我实测桌面 host 的 6990 上 `/dsh-switch/state` 返回 **404**（桌面 host 没挂这条路由），所以忙碌检查会降级为"无法确认"，界面必须先问你一次。
+- 若提示「有回合正在运行」或「无法确认是否空闲」→ 点「仍然切换」。这是预期行为：我实测桌面 host 的 6990 上 `/dsh-tools/state` 返回 **404**（桌面 host 没挂这条路由），所以忙碌检查会降级为"无法确认"，界面必须先问你一次。
 - 期望：桌面窗口关闭；浏览器自动打开带 `?token=` 的地址；`status` 显示 `当前：web（端口 3080）`。
 - `state.json` 里应出现 `"relayPid"`；`Get-CimInstance Win32_Process | Where-Object CommandLine -like '*relay.mjs*'` 能看到一个独立 node 进程。**这个 relay 进程必须比 launcher 活得久**（C3）。
 
@@ -150,10 +150,10 @@ node setup\install.mjs
 ## 7. 验收 stop
 
 ```powershell
-.\dsh-switch.cmd stop          # 关客户端，先提示未保存内容可能丢失
-.\dsh-switch.cmd stop --now    # 立即结束，不等待优雅退出
-.\dsh-switch.cmd stop          # 关 Web（会顺带结束 relay）
-.\dsh-switch.cmd status        # 期望：当前：没有外壳在运行
+.\dsh-tools.cmd stop          # 关客户端，先提示未保存内容可能丢失
+.\dsh-tools.cmd stop --now    # 立即结束，不等待优雅退出
+.\dsh-tools.cmd stop          # 关 Web（会顺带结束 relay）
+.\dsh-tools.cmd status        # 期望：当前：没有外壳在运行
 ```
 
 停止后会先立刻打印 `正在停止浏览器 Web…`（或 `正在停止桌面客户端…`），再打印**停了什么、几个进程、它们的 pid**，例如：
@@ -173,7 +173,7 @@ node setup\install.mjs
 先占住 3080（例如另开一个 `dsh web --port 3080`，或随便起个监听 3080 的服务），然后：
 
 ```powershell
-.\dsh-switch.cmd web
+.\dsh-tools.cmd web
 ```
 
 期望：自动选 3081–3099 里的空闲端口，`state.json` 的 `port` 是新端口，三个局域网入口也用新端口；旧端口上的服务不受影响。
@@ -215,10 +215,10 @@ node setup\cutover.mjs --revert "C:\Users\谭靖东\.dsh\profiles\web.bak-<时�
 $env:ELECTRON_RUN_AS_NODE = '1'
 $exe = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\DeepSeek Harness.exe"
 $cli = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\app.asar\dsh\node_modules\@deepseek-ai\dsh-desktop-host\lib\cli.js"
-& $exe --expose-internals $cli plugin --profile desktop remove dsh-shell-switch
+& $exe --expose-internals $cli plugin --profile desktop remove dsh-shell-tools
 ```
 
-我实测过 `plugin --help`：它接受 `add <pkg>` / `remove <pkg>` / `why <pkg>` 这类 pnpm 参数，所以上面的 `remove` 就是正确写法；插件包名是 `dsh-shell-switch`（见 `plugin\package.json`）。
+我实测过 `plugin --help`：它接受 `add <pkg>` / `remove <pkg>` / `why <pkg>` 这类 pnpm 参数，所以上面的 `remove` 就是正确写法；插件包名是 `dsh-shell-tools`（见 `plugin\package.json`）。
 
 回滚后重启桌面客户端即可回到原状；`%USERPROFILE%\.dsh\launcher`（state 与 logs）可以直接删，不影响 profile。
 

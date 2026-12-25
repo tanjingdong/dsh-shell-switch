@@ -1,4 +1,4 @@
 #!/bin/sh
 BASE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-NODE="${DSH_SWITCH_NODE:-node}"
+NODE="${DSH_TOOLS_NODE:-node}"
 exec "$NODE" "$BASE/src/channel/cli.mjs" "$@"

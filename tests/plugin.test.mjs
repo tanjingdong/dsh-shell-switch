@@ -31,7 +31,7 @@ test('resolveNodeBinary prefers an explicit node, then the vendored one, then PA
   )
   assert.equal(resolveNodeBinary({ env: {}, exists: () => false }), 'node')
   assert.equal(
-    resolveNodeBinary({ env: { DSH_SWITCH_NODE: 'C:\\n\\node.exe' }, exists: (file) => file === 'C:\\n\\node.exe' }),
+    resolveNodeBinary({ env: { DSH_TOOLS_NODE: 'C:\\n\\node.exe' }, exists: (file) => file === 'C:\\n\\node.exe' }),
     'C:\\n\\node.exe',
   )
 })
@@ -44,13 +44,13 @@ test('every route the client calls is mounted on the host web server', () => {
   }
   assert.equal(mountRoutes(host, { handle: () => ({ status: 200, body: '{}' }) }), true)
   for (const path of [
-    '/dsh-switch/state',
-    '/dsh-switch/handoff',
-    '/dsh-switch/report-config',
-    '/dsh-switch/interfaces',
-    '/dsh-switch/report-test',
-    '/dsh-switch/shortcut',
-    '/dsh-switch/health',
+    '/dsh-tools/state',
+    '/dsh-tools/handoff',
+    '/dsh-tools/report-config',
+    '/dsh-tools/interfaces',
+    '/dsh-tools/report-test',
+    '/dsh-tools/shortcut',
+    '/dsh-tools/health',
   ]) {
     assert.ok(registered.includes(path), `missing route ${path}: ${JSON.stringify(registered)}`)
   }
@@ -68,7 +68,7 @@ test('the inject callback returns nothing so its routes survive', () => {
 
 test('the desktop shortcut points at the menu wrapper that waits for a key', () => {
   const spec = shortcutSpec('F:\\repo')
-  assert.equal(spec.target, 'F:\\repo\\dsh-switch-menu.cmd')
+  assert.equal(spec.target, 'F:\\repo\\dsh-tools-menu.cmd')
   assert.equal(spec.dir, 'F:\\repo')
 })
 
@@ -105,12 +105,12 @@ test('发送测试用示例网卡地址渲染 {IP_addresses}', async () => {
       },
       effect: (fn) => { fn(); return () => {} },
     })
-    const handler = handlers.get('/dsh-switch/report-test')
+    const handler = handlers.get('/dsh-tools/report-test')
     assert.ok(handler, 'missing report-test route')
     const response = await new Promise((resolve) => {
       const req = new EventEmitter()
       req.method = 'POST'
-      req.url = '/dsh-switch/report-test'
+      req.url = '/dsh-tools/report-test'
       req.headers = { host: '127.0.0.1:3080' }
       req.socket = { remoteAddress: '127.0.0.1' }
       const res = {
