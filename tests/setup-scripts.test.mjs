@@ -57,8 +57,8 @@ test('Linux 入口脚本按优先级选择运行时', () => {
   }
 })
 
-test('package.json 声明双平台与 1.4.0', () => {
+test('package.json 声明双平台与 1.4.1', () => {
   const pkg = JSON.parse(textOf('package.json'))
   assert.deepEqual(pkg.os, ['win32', 'linux'])
-  assert.equal(pkg.version, '1.4.0')
+  assert.equal(pkg.version, '1.4.1')
 })
