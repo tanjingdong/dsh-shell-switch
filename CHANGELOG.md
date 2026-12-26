@@ -8,6 +8,10 @@
 
 - 仓库、插件包名/插件 ID、桌面与自启入口统一更名为 `dsh-shell-tools`；命令行入口改为 `dsh-tools`（`dsh-ask` 保留），路由前缀改为 `/dsh-tools`，相关环境变量同步改为 `DSH_TOOLS_*`。旧版插件安装需先卸载再安装。
 
+### 文档
+
+- 新增外部调用方契约 `docs/contract/interaction-channel-v1.md`，定义端点发现、NDJSON 协议、结果状态、缓存语义、安全责任与黑盒验收清单。
+
 ## 1.4.0 — 2026-12-25
 
 ### 新增

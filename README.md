@@ -279,6 +279,8 @@ DSH 不允许监听 `0.0.0.0`，配置页也不接受：DSH 始终只绑定 `127
 
 本机进程可以通过 `dsh-ask` 向 DSH Web 前端请求输入，或向前端展示 token、图片（例如调用方自行生成的二维码位图）、进度等输出。输入值只返回发起请求的进程或经用户授权的内存缓存，不进入会话记录、工具结果或模型上下文。
 
+外部调用方（看不到插件源码的开发者/Agent）的独立契约见 [docs/contract/interaction-channel-v1.md](docs/contract/interaction-channel-v1.md)。
+
 1. 在插件配置页打开“安全交互通道”，按需配置白名单（默认只允许白名单，初始列表为空；可关闭白名单允许本机进程）。
 2. 脚本调用：`dsh-ask --request request.json`。
 3. 请求格式示例：`{"type":"request","version":1,"title":"连接主机","description":"连接生产主机","fields":[{"name":"password","type":"secret","label":"密码","required":true}]}`；字段类型支持 `text` / `secret` / `number` / `select` / `boolean` / `textarea`。`description` 必填，长度为 1–2000 个字符；`description` 按原文参与缓存键（不做裁剪或换行归一化），缓存命中要求同来源、同字段结构、同请求说明。本地端点文件为 `~/.dsh/launcher/channel/endpoint.json`（Windows 在 `%USERPROFILE%\.dsh\launcher\channel\endpoint.json`）。
