@@ -73,6 +73,52 @@ function find(node, predicate) {
   return null
 }
 
+function findAll(node, predicate, out = []) {
+  if (node === null || node === undefined || typeof node !== 'object') return out
+  if (Array.isArray(node)) {
+    for (const item of node) findAll(item, predicate, out)
+    return out
+  }
+  if (predicate(node)) out.push(node)
+  for (const child of node.children ?? []) findAll(child, predicate, out)
+  return out
+}
+
+function groupWithTitle(tree, title) {
+  return findAll(tree, (node) => node.type === 'section'
+    && String(node.props?.className ?? '').includes('dsh-settings-group'))
+    .find((group) => findAll(group, (node) => node.type === 'h2')
+      .some((heading) => texts(heading).includes(title)))
+}
+
+function cardWithTitle(tree, title) {
+  return findAll(tree, (node) => String(node.props?.className ?? '').includes('dsh-settings-card'))
+    .find((card) => findAll(card, (node) => node.type === 'h3')
+      .some((heading) => texts(heading).includes(title)))
+}
+
+function indexOfNode(root, predicate) {
+  let index = 0
+  let found = -1
+  const walk = (node) => {
+    if (found !== -1 || node === null || node === undefined) return
+    if (typeof node !== 'object') return
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item)
+      return
+    }
+    if (node.type === 'style') return
+    if (predicate(node)) {
+      found = index
+      return
+    }
+    index += 1
+    for (const child of node.children ?? []) walk(child)
+  }
+  walk(root)
+  return found
+}
+
 function texts(node, out = []) {
   if (node === null || node === undefined) return out
   if (typeof node === 'string') {
@@ -149,7 +195,7 @@ test('the page buttons inherit the host text color', () => {
   const row = mountBundle(bundle, { firstState: false })
     .find((entry) => entry.name === 'plugins.row.config')
   const tree = expand(row.render({ view: 'page' }))
-  for (const label of ['保存', '发送测试']) {
+  for (const label of ['保存切换设置', '发送测试', '保存通道设置']) {
     const button = find(tree, (node) => node.type === 'button' && texts(node).includes(label))
     assert.ok(button, `missing button ${label}`)
     assert.equal(button.props.style.color, 'inherit', `${label} must inherit the page text color`)
@@ -181,8 +227,96 @@ test('the page cannot be saved before the real config has been read', () => {
   const row = mountBundle(bundle, { firstState: false })
     .find((entry) => entry.name === 'plugins.row.config')
   const tree = expand(row.render({ view: 'page' }))
-  const save = find(tree, (node) => node.type === 'button' && texts(node).includes('保存'))
+  const save = find(tree, (node) => node.type === 'button' && texts(node).includes('保存切换设置'))
   assert.equal(save.props.disabled, true)
+})
+
+test('the settings page uses three top-level groups in order', () => {
+  const bundle = loadBundle({
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+  })
+  const row = mountBundle(bundle, { firstState: false })
+    .find((entry) => entry.name === 'plugins.row.config')
+  const tree = expand(row.render({ view: 'page' }))
+  const groups = findAll(tree, (node) => node.type === 'section'
+    && String(node.props?.className ?? '').includes('dsh-settings-group'))
+  const titles = groups.map((group) => texts(find(group, (node) => node.type === 'h2')).join(''))
+  assert.deepEqual(titles, ['外壳切换', '安全交互通道', '启动器'])
+})
+
+test('each settings group owns its save action and the channel save precedes runtime records', () => {
+  const bundle = loadBundle({
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+  })
+  const row = mountBundle(bundle, { firstState: false })
+    .find((entry) => entry.name === 'plugins.row.config')
+  const tree = expand(row.render({ view: 'page' }))
+  const switchGroup = groupWithTitle(tree, '外壳切换')
+  const channelGroup = groupWithTitle(tree, '安全交互通道')
+  assert.ok(switchGroup, 'switch group must render')
+  assert.ok(channelGroup, 'channel group must render')
+  assert.ok(find(switchGroup, (node) => node.type === 'button' && texts(node).includes('保存切换设置')))
+  assert.ok(!find(switchGroup, (node) => node.type === 'button' && texts(node).includes('保存通道设置')))
+  assert.ok(find(channelGroup, (node) => node.type === 'button' && texts(node).includes('保存通道设置')))
+  assert.ok(!find(channelGroup, (node) => node.type === 'button' && texts(node).includes('保存切换设置')))
+
+  const saveIndex = indexOfNode(channelGroup, (node) => node.type === 'button' && texts(node).includes('保存通道设置'))
+  const usageIndex = indexOfNode(channelGroup, (node) => node.type === 'summary' && texts(node).includes('调用方式'))
+  const recentIndex = indexOfNode(channelGroup, (node) => node.type === 'h4' && texts(node).includes('最近请求'))
+  const cacheIndex = indexOfNode(channelGroup, (node) => node.type === 'h4' && texts(node).includes('缓存答复'))
+  for (const [name, index] of [['save', saveIndex], ['usage', usageIndex], ['recent', recentIndex], ['cache', cacheIndex]]) {
+    assert.ok(index >= 0, `missing channel section: ${name}`)
+  }
+  assert.ok(saveIndex < usageIndex, 'channel save must precede its documentation')
+  assert.ok(saveIndex < recentIndex, 'channel save must precede runtime records')
+  assert.ok(recentIndex < cacheIndex, 'recent records must precede cached answers')
+})
+
+test('the webhook test action lives beside the webhook fields and follows its switch', () => {
+  const bundle = loadBundle({
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+  })
+  const row = mountBundle(bundle, { firstState: false })
+    .find((entry) => entry.name === 'plugins.row.config')
+  const tree = expand(row.render({ view: 'page' }))
+  const webhookCard = cardWithTitle(tree, '网络通知（Webhook）')
+  assert.ok(webhookCard, 'webhook card must render')
+  assert.ok(find(webhookCard, (node) => node.type === 'input'
+    && node.props.placeholder === 'https://example.com/hook'))
+  const testButton = find(webhookCard, (node) => node.type === 'button' && texts(node).includes('发送测试'))
+  assert.ok(testButton, 'send test must live in the webhook card')
+  assert.equal(testButton.props.disabled, true, 'send test must be disabled while the webhook is off')
+  assert.equal(find(webhookCard, (node) => node.type === 'input'
+    && node.props.placeholder === 'https://example.com/hook').props.disabled, true)
+})
+
+test('settings page styles use host theme tokens and card surfaces', () => {
+  const bundle = loadBundle({
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+  })
+  const row = mountBundle(bundle, { firstState: false })
+    .find((entry) => entry.name === 'plugins.row.config')
+  const tree = expand(row.render({ view: 'page' }))
+  const style = find(tree, (node) => node.type === 'style' && texts(node).join('').includes('dsh-shell-settings'))
+  assert.ok(style, 'settings styles must render')
+  const css = texts(style).join('')
+  assert.match(css, /--dsw-alias-label-primary/)
+  assert.match(css, /--dsw-alias-border-l2/)
+  assert.match(css, /--dsw-alias-settings-card-fill/)
+  assert.match(css, /\.dsh-settings-card/)
+})
+
+test('the whole settings page follows the active language', () => {
+  const bundle = loadBundle({
+    navigator: { language: 'en-US' },
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+  })
+  const row = mountBundle(bundle, { firstState: false })
+    .find((entry) => entry.name === 'plugins.row.config')
+  const words = texts(expand(row.render({ view: 'page' })))
+  const cjk = words.filter((word) => /[\u4e00-\u9fff]/.test(word))
+  assert.deepEqual(cjk, [], `settings chrome must not stay Chinese in English: ${JSON.stringify(cjk)}`)
+  assert.ok(words.some((word) => word.includes('Save switch settings')))
 })
 
 test('the panel offers both shells and a close action', () => {

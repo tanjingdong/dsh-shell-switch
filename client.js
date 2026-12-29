@@ -41,29 +41,6 @@ window.__ModuleLoader__.load({
       },
     };
     const SHELL_LABEL = { client: "桌面客户端", web: "浏览器 Web" };
-    // Everything on the settings page inherits the host colors: dsh ships a
-    // light and a dark theme, so a fixed color is invisible in the other one.
-    const pageStyle = {
-      color: "inherit", display: "flex", flexDirection: "column", font: "inherit",
-      gap: 12, maxWidth: 560, padding: "4px 0",
-    };
-    const sectionStyle = {
-      borderTop: "1px solid color-mix(in srgb, currentColor 20%, transparent)",
-      display: "flex", flexDirection: "column", gap: 8, paddingTop: 12,
-    };
-    const sectionTitleStyle = { fontSize: 13, fontWeight: 600, margin: 0 };
-    const checkStyle = { alignItems: "center", display: "flex", fontSize: 13, gap: 8, margin: 0 };
-    const fieldStyle = { display: "flex", flexDirection: "column", fontSize: 13, gap: 4 };
-    const controlStyle = {
-      background: "transparent", borderRadius: 6, boxSizing: "border-box",
-      border: "1px solid color-mix(in srgb, currentColor 35%, transparent)",
-      color: "inherit", font: "inherit", fontSize: 13, padding: "6px 8px", width: "100%",
-    };
-    const helpStyle = { fontSize: 12, lineHeight: 1.6, margin: 0, opacity: 0.72 };
-    const actionsStyle = { display: "flex", gap: 8, marginTop: 4 };
-    // Page-level buttons sit on the host's own surface, so they take the host
-    // text color instead of the dark panel's ink.
-    const pageButton = { ...trigger, fontSize: 13, padding: "6px 14px" };
 
     let configCache = null;
     let configLoading = false;
@@ -113,6 +90,56 @@ window.__ModuleLoader__.load({
 .dsh-channel-result.failed { border-color: var(--dsw-alias-state-error-primary, #c0392b); color: var(--dsw-alias-state-error-primary, #c0392b); }
 .dsh-channel-progress { height: 6px; border-radius: 999px; background: var(--dsw-alias-border-l2, rgba(127,127,127,.25)); overflow: hidden; }
 .dsh-channel-progress > div { height: 100%; background: var(--dsw-alias-state-business-primary, #247bbf); }
+`;
+
+    const SETTINGS_CSS = `
+.dsh-shell-settings { display: flex; flex-direction: column; gap: 28px; box-sizing: border-box; width: 100%; max-width: 720px; padding: 4px 0; color: var(--dsw-alias-label-primary); font: inherit; }
+.dsh-settings-group { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.dsh-settings-group-head { display: flex; flex-direction: column; gap: 4px; }
+.dsh-settings-group-title { margin: 0; font-size: 15px; line-height: 22px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.dsh-settings-group-desc { margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
+.dsh-settings-card { display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; min-width: 0; padding: 16px; border: 0.5px solid var(--dsw-alias-settings-card-stroke); border-radius: var(--dsw-radius-xl); background: var(--dsw-alias-settings-card-fill); }
+.dsh-settings-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.dsh-settings-card-title { margin: 0; font-size: 14px; line-height: 22px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.dsh-settings-subtitle { margin: 0; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.dsh-settings-help { margin: 0; font-size: 12.5px; line-height: 19px; color: var(--dsw-alias-label-secondary); }
+.dsh-settings-warning { margin: 0; padding: 10px 12px; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-state-warn-tertiary); font-size: 12.5px; line-height: 19px; color: var(--dsw-alias-label-secondary); }
+.dsh-settings-alert { display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; padding: 12px 14px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-bg-layer-1); }
+.dsh-settings-alert-error { border-color: var(--dsw-alias-state-error-primary); }
+.dsh-settings-alert-warn { border-color: var(--dsw-alias-state-warn-primary); }
+.dsh-settings-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-primary); }
+.dsh-settings-label { font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-primary); }
+.dsh-settings-input { box-sizing: border-box; width: 100%; min-height: 36px; padding: 7px 10px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; line-height: 20px; outline: none; }
+.dsh-settings-input:focus { border-color: var(--dsw-alias-state-business-primary); box-shadow: inset 0 0 0 0.5px var(--dsw-alias-state-business-primary); }
+.dsh-settings-input:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
+.dsh-settings-input:disabled { opacity: 0.55; cursor: not-allowed; }
+.dsh-settings-textarea { min-height: 88px; resize: vertical; font-family: var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); }
+.dsh-settings-check { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-primary); cursor: pointer; }
+.dsh-settings-check input { flex: none; margin: 2px 0 0; accent-color: var(--dsw-alias-brand-primary); }
+.dsh-settings-check input:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
+.dsh-settings-check input:disabled { cursor: not-allowed; }
+.dsh-settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dsh-settings-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.dsh-settings-button { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 4px 12px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; line-height: 20px; cursor: pointer; }
+.dsh-settings-button:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+.dsh-settings-button:disabled { opacity: 0.5; cursor: default; }
+.dsh-settings-button:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
+.dsh-settings-button-primary { border-color: var(--dsw-alias-state-business-primary); font-weight: 500; }
+.dsh-settings-button-danger { border-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
+.dsh-settings-status { margin: 0; font-size: 12.5px; line-height: 19px; color: var(--dsw-alias-label-secondary); }
+.dsh-settings-status[data-tone="success"] { color: var(--dsw-alias-state-success-primary); }
+.dsh-settings-status[data-tone="error"] { color: var(--dsw-alias-state-error-primary); }
+.dsh-settings-error { margin: 0; font-size: 12.5px; line-height: 19px; color: var(--dsw-alias-state-error-primary); }
+.dsh-settings-entry { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-bg-layer-1); }
+.dsh-settings-entry-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.dsh-settings-entry-title { margin: 0; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.dsh-settings-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.dsh-settings-details { display: flex; flex-direction: column; gap: 10px; }
+.dsh-settings-details > summary { cursor: pointer; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
+.dsh-settings-details[open] > summary { color: var(--dsw-alias-label-primary); }
+.dsh-settings-details > summary:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
+.dsh-settings-code { margin: 0; padding: 10px 12px; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font-family: var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); font-size: 12px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dsh-settings-subhead { display: flex; flex-direction: column; gap: 4px; }
 `;
 
     const CHANNEL_STRINGS = {
@@ -191,7 +218,6 @@ window.__ModuleLoader__.load({
         settingsMaxPending: "最大待处理数",
         settingsAutoOpen: "新请求自动弹出卡片",
         settingsAuditEnabled: "记录最近请求（仅元数据，不记录输入值与输出内容）",
-        settingsAuditLimits: "审计保留条数 / 天数",
         settingsRecent: "最近请求",
         settingsRecentEmpty: "暂无记录。",
         settingsBlockedSuffix: "（被拦截）",
@@ -209,6 +235,75 @@ window.__ModuleLoader__.load({
         settingsRecentLoadError: "读取记录失败（{status}）",
         settingsSaveFailed: "保存失败（{status}）",
         settingsSaved: "已保存",
+        settingsSummary: "外壳切换",
+        settingsSwitchGroup: "外壳切换",
+        settingsSwitchGroupDesc: "切换外壳成功后执行的动作，以及 Web 服务的局域网访问方式。",
+        settingsActionsTitle: "切换后动作",
+        settingsActionsHelp: "每个动作独立执行；某个动作失败只写日志，不影响切换本身。",
+        settingsBrowser: "打开本地浏览器（带 token 的地址）",
+        settingsClipboard: "复制到剪贴板（带 token 的地址）",
+        settingsDialog: "弹窗（显示地址，关闭后消失）",
+        settingsWebhookTitle: "网络通知（Webhook）",
+        settingsWebhookHelp: "开启后，每次切换成功都会向指定地址 POST 一份 JSON；5 秒超时，不重试。",
+        settingsWebhookToggle: "发送到网络（POST 一份 JSON，5 秒超时、不重试）",
+        settingsApiUrl: "API 地址",
+        settingsTemplate: "JSON 模板",
+        settingsPlaceholderDetails: "占位符与安全说明",
+        settingsPlaceholders: "占位符：{url} 带 token 的完整地址 · {token} 仅 token · {port} 端口 · {target} web 或 client · {time} ISO 时间 · {IP_addresses} 监听的网卡地址（多个用英文逗号分隔；仅回环为 127.0.0.1，桌面客户端为空）。未知的 {…} 原样保留，替换后必须仍是合法 JSON。",
+        settingsClientEmpty: "切到桌面客户端时没有浏览器地址，{url} 与 {token} 是空串；只想要通知就不必在模板里写它们。",
+        settingsSecretWarning: "{url} 与 {token} 等同于本次登录凭证，网络通道会把它交给该地址——只填你信任的接口。「发送测试」用示例地址真实发送一次。",
+        settingsSendTest: "发送测试",
+        settingsSendTestNeedsWebhook: "先开启网络通知并保存",
+        settingsTestSent: "测试已发送（HTTP {status}）",
+        settingsTestFailed: "测试失败：{error}",
+        settingsLanTitle: "局域网访问",
+        settingsLanHelp: "未选择任何网卡时不会启动 relay：只有本机 127.0.0.1 能访问。",
+        settingsInterfaces: "本机网卡",
+        settingsInterfacesLoading: "正在检测本机网卡…",
+        settingsInterfacesEmpty: "没有检测到可用的 IPv4 网卡。",
+        settingsInterfacesError: "读取网卡失败：{error}",
+        settingsInterfacesUnknownError: "未知错误",
+        settingsRefreshInterfaces: "重新检测网卡",
+        settingsManualAddresses: "手动添加地址（每行一个）",
+        settingsManualHelp: "手动填写用于此刻没连上的网卡（例如 VPN）；连不上时只损失那一个入口。",
+        settingsLoopback: "只绑定回环（不启动 relay）",
+        settingsLoopbackHelp: "勾上后完全不发布到局域网。DSH 不允许监听 0.0.0.0，这里也不接受。",
+        settingsLanWarning: "该服务具备终端与文件能力，请只在可信网络发布。",
+        settingsSaveSwitch: "保存切换设置",
+        settingsReportConfigLoadFailed: "读取配置失败（{status}）：下面显示的是默认值、未载入，保存已禁用，避免覆盖现有配置。",
+        settingsLauncherGroup: "启动器",
+        settingsLauncherGroupDesc: "用桌面快捷方式打开启动器菜单，不必再从终端输入命令。",
+        settingsLauncherCard: "桌面快捷方式",
+        settingsLauncherHelp: "在桌面创建一个指向启动器的快捷方式；双击它等于运行 dsh-tools（无参数菜单）。",
+        settingsCreateShortcut: "创建桌面快捷方式",
+        settingsShortcutCreated: "快捷方式已创建：{path}",
+        settingsShortcutFailed: "创建失败：{error}",
+        settingsHealthTitle: "需要先建立 profile 联接",
+        settingsHealthHelp: "选中上面的命令复制到 PowerShell 里执行；联接建立后这一条会消失。",
+        settingsChannelDesc: "本机进程通过 dsh-ask 请求输入，或向前端展示输出。",
+        settingsWhitelistTitle: "白名单",
+        settingsWhitelistEmpty: "还没有白名单条目。",
+        settingsEntryTitle: "白名单条目 {index}",
+        settingsAuditLimits: "审计保留",
+        settingsAuditEntries: "保留条数",
+        settingsAuditDays: "保留天数",
+        settingsRuntimeTitle: "运行记录",
+        settingsRuntimeHelp: "以下内容由运行时生成，不随「保存通道设置」提交。",
+        settingsPendingSaveHint: "白名单与行为修改后，点击下方「保存通道设置」才会生效。",
+        settingsValidationFailed: "请先修正标出的问题",
+        settingsErrorTimeout: "默认超时必须是 1000–{max} 的整数",
+        settingsErrorTimeoutMax: "默认超时不能大于最大超时（{max}）",
+        settingsErrorMaxPending: "最大待处理数必须是 1–64 的整数",
+        settingsErrorAuditEntries: "保留条数必须是 1–10000 的整数",
+        settingsErrorAuditDays: "保留天数必须是正整数",
+        settingsErrorEntryName: "请填写名称",
+        settingsErrorEntryExe: "请填写可执行文件路径",
+        settingsErrorEntryExeAbsolute: "可执行文件路径必须是绝对路径",
+        settingsErrorMaxTimeout: "最大超时必须至少 1000ms",
+        settingsRecentLoading: "正在读取记录…",
+        resultDenied: "已拒绝",
+        resultTooMany: "请求过多",
+        settingsSendTestUnsaved: "先保存当前网络通知设置",
       },
       en: {
         requestTitle: "Secure interaction request",
@@ -285,7 +380,6 @@ window.__ModuleLoader__.load({
         settingsMaxPending: "Max pending requests",
         settingsAutoOpen: "Auto-open card for new requests",
         settingsAuditEnabled: "Record recent requests (metadata only; values and output are not recorded)",
-        settingsAuditLimits: "Audit retention entries / days",
         settingsRecent: "Recent requests",
         settingsRecentEmpty: "No records yet.",
         settingsBlockedSuffix: " (blocked)",
@@ -303,8 +397,80 @@ window.__ModuleLoader__.load({
         settingsRecentLoadError: "Failed to load records ({status})",
         settingsSaveFailed: "Save failed ({status})",
         settingsSaved: "Saved",
+        settingsSummary: "Switch shell",
+        settingsSwitchGroup: "Shell switching",
+        settingsSwitchGroupDesc: "Actions that run after a successful switch, and how the Web shell is exposed on the local network.",
+        settingsActionsTitle: "After switching",
+        settingsActionsHelp: "Each action runs independently; a failure is only logged and never blocks the switch.",
+        settingsBrowser: "Open the local browser (tokenized URL)",
+        settingsClipboard: "Copy to clipboard (tokenized URL)",
+        settingsDialog: "Dialog (shows the URL until dismissed)",
+        settingsWebhookTitle: "Network notification (webhook)",
+        settingsWebhookHelp: "When enabled, a JSON body is POSTed to this URL after each successful switch; 5s timeout, no retry.",
+        settingsWebhookToggle: "Send to network (POST JSON, 5s timeout, no retry)",
+        settingsApiUrl: "API URL",
+        settingsTemplate: "JSON template",
+        settingsPlaceholderDetails: "Placeholders and security notes",
+        settingsPlaceholders: "Placeholders: {url} full tokenized URL · {token} token only · {port} port · {target} web or client · {time} ISO time · {IP_addresses} published interface addresses (IPv4, comma-separated; 127.0.0.1 when loopback-only or none, empty for the desktop client). Unknown {…} placeholders are kept as-is; the rendered result must still be valid JSON.",
+        settingsClientEmpty: "The desktop client has no browser URL, so {url} and {token} are empty strings; omit them from the template when you only want a notification.",
+        settingsSecretWarning: "{url} and {token} are equivalent to this login session's credentials and will be sent to this URL; only use an endpoint you trust. \"Send test\" really posts once with sample values.",
+        settingsSendTest: "Send test",
+        settingsSendTestNeedsWebhook: "Enable and save network notifications first",
+        settingsTestSent: "Test sent (HTTP {status})",
+        settingsTestFailed: "Test failed: {error}",
+        settingsLanTitle: "LAN access",
+        settingsLanHelp: "With no interfaces selected, no relay is started: only local 127.0.0.1 can connect.",
+        settingsInterfaces: "Local interfaces",
+        settingsInterfacesLoading: "Detecting local interfaces…",
+        settingsInterfacesEmpty: "No usable IPv4 interfaces were detected.",
+        settingsInterfacesError: "Could not read interfaces: {error}",
+        settingsInterfacesUnknownError: "unknown error",
+        settingsRefreshInterfaces: "Refresh interfaces",
+        settingsManualAddresses: "Add addresses manually (one per line)",
+        settingsManualHelp: "Add interfaces that are not connected right now (for example a VPN); if one is unreachable, only that entry is lost.",
+        settingsLoopback: "Loopback only (no relay)",
+        settingsLoopbackHelp: "When checked, nothing is published to the LAN. DSH cannot listen on 0.0.0.0 and this form rejects it.",
+        settingsLanWarning: "This service can access terminals and files; publish it only on trusted networks.",
+        settingsSaveSwitch: "Save switch settings",
+        settingsReportConfigLoadFailed: "Failed to load configuration ({status}). Showing defaults; saving is disabled to avoid overwriting your existing configuration.",
+        settingsLauncherGroup: "Launcher",
+        settingsLauncherGroupDesc: "Open the launcher menu from a desktop shortcut instead of typing commands.",
+        settingsLauncherCard: "Desktop shortcut",
+        settingsLauncherHelp: "Create a desktop shortcut to the launcher; double-clicking it runs dsh-tools with no arguments (the menu).",
+        settingsCreateShortcut: "Create desktop shortcut",
+        settingsShortcutCreated: "Shortcut created: {path}",
+        settingsShortcutFailed: "Creation failed: {error}",
+        settingsHealthTitle: "Establish the profile link first",
+        settingsHealthHelp: "Copy the command above into PowerShell and run it; this notice disappears once the link exists.",
+        settingsChannelDesc: "Local processes use dsh-ask to request input or show output in the front end.",
+        settingsWhitelistTitle: "Whitelist",
+        settingsWhitelistEmpty: "No whitelist entries yet.",
+        settingsEntryTitle: "Whitelist entry {index}",
+        settingsAuditLimits: "Audit retention",
+        settingsAuditEntries: "Entries to keep",
+        settingsAuditDays: "Days to keep",
+        settingsRuntimeTitle: "Runtime records",
+        settingsRuntimeHelp: "The entries below come from the runtime and are not submitted by Save channel settings.",
+        settingsPendingSaveHint: "Whitelist and behavior changes take effect after you click Save channel settings below.",
+        settingsValidationFailed: "Fix the highlighted problems first",
+        settingsErrorTimeout: "Default timeout must be an integer from 1000 to {max}",
+        settingsErrorTimeoutMax: "Default timeout cannot exceed max timeout ({max})",
+        settingsErrorMaxPending: "Max pending requests must be an integer from 1 to 64",
+        settingsErrorAuditEntries: "Entries to keep must be an integer from 1 to 10000",
+        settingsErrorAuditDays: "Days to keep must be a positive integer",
+        settingsErrorEntryName: "Enter a name",
+        settingsErrorEntryExe: "Enter the executable path",
+        settingsErrorEntryExeAbsolute: "The executable path must be absolute",
+        settingsErrorMaxTimeout: "Max timeout must be at least 1000 ms",
+        settingsRecentLoading: "Loading records…",
+        resultDenied: "Denied",
+        resultTooMany: "Too many requests",
+        settingsSendTestUnsaved: "Save the current network notification settings first",
       },
     };
+
+    const SETTINGS_NS = "dsh-shell-tools";
+    let hostTranslate = null;
 
     function channelLang() {
       if (typeof navigator === "undefined" || !navigator) return "zh";
@@ -313,6 +479,13 @@ window.__ModuleLoader__.load({
     }
 
     function channelT(key, values) {
+      if (hostTranslate) {
+        try {
+          return hostTranslate(key, values);
+        } catch {
+          /* fall through to the built-in dictionaries */
+        }
+      }
       const table = CHANNEL_STRINGS[channelLang()] || CHANNEL_STRINGS.zh;
       const template = table[key] !== undefined ? table[key] : CHANNEL_STRINGS.zh[key];
       if (template === undefined) return key;
@@ -516,6 +689,12 @@ window.__ModuleLoader__.load({
       cancelled: "resultCancelled",
       timeout: "resultTimeout",
       failed: "resultFailed",
+    };
+    const RECENT_OUTCOME_KEYS = {
+      ...CHANNEL_RESULT_KEYS,
+      denied: "resultDenied",
+      cached: "resultCached",
+      "too-many-requests": "resultTooMany",
     };
 
     function ChannelCard({ request, onDismiss }) {
@@ -834,11 +1013,70 @@ window.__ModuleLoader__.load({
       return `entry-${Date.now()}-${Math.random().toString(16).slice(2)}`;
     }
 
+    function isAbsoluteExePath(value) {
+      const text = String(value ?? "").trim();
+      return text.startsWith("/") || /^[A-Za-z]:[\\/]/.test(text) || text.startsWith("\\\\");
+    }
+
+    /** The same rules the Host validates, phrased for the field they belong to. */
+    function channelFormErrors(model) {
+      const maxTimeout = Number.isInteger(model?.maxTimeoutMs) ? model.maxTimeoutMs : 600000;
+      const audit = model?.audit || {};
+      const errors = {
+        defaultTimeoutMs: "",
+        maxPending: "",
+        auditEntries: "",
+        auditDays: "",
+        entries: [],
+      };
+      if (!Number.isInteger(model?.maxTimeoutMs) || model.maxTimeoutMs < 1000) {
+        errors.defaultTimeoutMs = channelT("settingsErrorMaxTimeout");
+      } else if (!Number.isInteger(model?.defaultTimeoutMs) || model.defaultTimeoutMs < 1000) {
+        errors.defaultTimeoutMs = channelT("settingsErrorTimeout", { max: maxTimeout });
+      } else if (model.defaultTimeoutMs > model.maxTimeoutMs) {
+        errors.defaultTimeoutMs = channelT("settingsErrorTimeoutMax", { max: maxTimeout });
+      }
+      if (!Number.isInteger(model?.maxPending) || model.maxPending < 1 || model.maxPending > 64) {
+        errors.maxPending = channelT("settingsErrorMaxPending");
+      }
+      if (!Number.isInteger(audit.maxEntries) || audit.maxEntries < 1 || audit.maxEntries > 10000) {
+        errors.auditEntries = channelT("settingsErrorAuditEntries");
+      }
+      if (!Number.isInteger(audit.retentionDays) || audit.retentionDays < 1) {
+        errors.auditDays = channelT("settingsErrorAuditDays");
+      }
+      errors.entries = ((model?.whitelist?.entries) || []).map((entry) => {
+        const name = String(entry?.name ?? "").trim();
+        const exe = String(entry?.exe ?? "").trim();
+        let exeError = "";
+        if (!exe) exeError = channelT("settingsErrorEntryExe");
+        else if (!isAbsoluteExePath(exe)) exeError = channelT("settingsErrorEntryExeAbsolute");
+        return { name: name ? "" : channelT("settingsErrorEntryName"), exe: exeError };
+      });
+      return errors;
+    }
+
+    function channelFormHasErrors(errors) {
+      return Boolean(errors.defaultTimeoutMs || errors.maxPending || errors.auditEntries || errors.auditDays
+        || errors.entries.some((entry) => entry.name || entry.exe));
+    }
+
+    function savedWebhookSnapshot(config) {
+      return {
+        enabled: config?.report?.webhook === true,
+        url: config?.webhook?.url ?? "",
+        template: config?.webhook?.template ?? "",
+      };
+    }
+
     function ChannelSettings() {
       const [model, setModel] = useState(channelConfigCache || defaultChannelConfig());
       const [loaded, setLoaded] = useState(channelConfigCache !== null);
       const [recent, setRecent] = useState(channelRecentCache);
+      const [recentError, setRecentError] = useState("");
       const [notice, setNotice] = useState("");
+      const [noticeTone, setNoticeTone] = useState("");
+      const [showErrors, setShowErrors] = useState(false);
       const [busy, setBusy] = useState(false);
       const [cacheEntries, setCacheEntries] = useState([]);
       const [cacheLoaded, setCacheLoaded] = useState(false);
@@ -901,19 +1139,26 @@ window.__ModuleLoader__.load({
           .then((body) => {
             channelRecentCache = (body && body.recent) || [];
             setRecent(channelRecentCache);
+            setRecentError("");
           })
-          .catch(() => {
+          .catch((error) => {
             channelRecentCache = [];
             setRecent(channelRecentCache);
+            setRecentError(channelStatusErrorText(error, "settingsRecentLoadError"));
           })
           .finally(() => { channelRecentLoading = false; });
       }
 
-      const updateWhitelist = (patch) => setModel((current) => ({
+      const editModel = (updater) => {
+        setNotice("");
+        setNoticeTone("");
+        setModel(updater);
+      };
+      const updateWhitelist = (patch) => editModel((current) => ({
         ...current,
         whitelist: { ...(current.whitelist || {}), ...patch },
       }));
-      const updateEntries = (updater) => setModel((current) => {
+      const updateEntries = (updater) => editModel((current) => {
         const whitelist = current.whitelist || {};
         return {
           ...current,
@@ -936,156 +1181,305 @@ window.__ModuleLoader__.load({
         });
       };
       const save = async () => {
+        const errors = channelFormErrors(model);
+        if (channelFormHasErrors(errors)) {
+          setShowErrors(true);
+          setNotice(channelT("settingsValidationFailed"));
+          setNoticeTone("error");
+          return;
+        }
+        setShowErrors(false);
         setBusy(true);
         try {
           const result = await postJson("/dsh-tools/channel/config", model);
           if (!result.ok) {
             setNotice(channelT("settingsSaveFailed", { status: result.status }));
+            setNoticeTone("error");
           } else {
             channelConfigCache = result.body.config || model;
             setModel(channelConfigCache);
             setNotice(channelT("settingsSaved"));
+            setNoticeTone("success");
           }
         } catch {
           setNotice(channelT("settingsSaveError"));
+          setNoticeTone("error");
         } finally {
           setBusy(false);
         }
       };
       const entries = (model.whitelist && model.whitelist.entries) || [];
-      return h("div", { style: sectionStyle },
-        h("p", { style: sectionTitleStyle }, channelT("settingsTitle")),
-        h("label", { style: checkStyle },
-          h("input", {
-            type: "checkbox",
-            checked: model.whitelist && model.whitelist.enabled !== false,
-            onChange: (event) => updateWhitelist({ enabled: event.target.checked }),
-          }),
-          channelT("settingsWhitelistToggle")),
-        h("p", { style: helpStyle }, channelT("settingsWhitelistHelp")),
-        entries.map((entry, index) => h("div", { style: sectionStyle, key: entry.id || index },
-          h("label", { style: fieldStyle }, channelT("settingsName"),
-            h("input", { style: controlStyle, value: entry.name, onChange: (event) => updateEntry(index, { name: event.target.value }) })),
-          h("label", { style: fieldStyle }, channelT("settingsExe"),
-            h("input", { style: controlStyle, value: entry.exe, onChange: (event) => updateEntry(index, { exe: event.target.value }) })),
-          h("label", { style: fieldStyle }, channelT("settingsArgs"),
-            h("input", { style: controlStyle, value: entry.argsContains, onChange: (event) => updateEntry(index, { argsContains: event.target.value }) })),
-          h("label", { style: fieldStyle }, channelT("settingsNote"),
-            h("input", { style: controlStyle, value: entry.note || "", onChange: (event) => updateEntry(index, { note: event.target.value }) })),
-          h("label", { style: checkStyle },
-            h("input", { type: "checkbox", checked: entry.enabled !== false, onChange: (event) => updateEntry(index, { enabled: event.target.checked }) }),
-            channelT("settingsEnabled")),
-          h("div", { style: actionsStyle },
-            h("button", { style: pageButton, onClick: () => removeEntry(index) }, channelT("settingsRemove"))))),
-        h("div", { style: actionsStyle },
-          h("button", { style: pageButton, onClick: () => addEntry() }, channelT("settingsAddEntry"))),
-        h("p", { style: sectionTitleStyle }, channelT("settingsBehavior")),
-        h("label", { style: fieldStyle }, channelT("settingsDefaultTimeout"),
-          h("input", {
-            type: "number", style: controlStyle, value: model.defaultTimeoutMs,
-            onChange: (event) => setModel({ ...model, defaultTimeoutMs: Number(event.target.value) }),
-          })),
-        h("label", { style: fieldStyle }, channelT("settingsMaxPending"),
-          h("input", {
-            type: "number", style: controlStyle, value: model.maxPending,
-            onChange: (event) => setModel({ ...model, maxPending: Number(event.target.value) }),
-          })),
-        h("label", { style: checkStyle },
-          h("input", {
-            type: "checkbox", checked: model.autoOpen !== false,
-            onChange: (event) => setModel({ ...model, autoOpen: event.target.checked }),
-          }),
-          channelT("settingsAutoOpen")),
-        h("label", { style: checkStyle },
-          h("input", {
-            type: "checkbox",
-            checked: !model.audit || model.audit.enabled !== false,
-            onChange: (event) => setModel({ ...model, audit: { ...(model.audit || {}), enabled: event.target.checked } }),
-          }),
-          channelT("settingsAuditEnabled")),
-        h("label", { style: fieldStyle }, channelT("settingsAuditLimits"),
-          h("div", { style: { display: "flex", gap: 8 } },
+      const errors = channelFormErrors(model);
+      return h("section", {
+        className: "dsh-settings-group dsh-shell-settings-channel",
+        "aria-labelledby": "dsh-shell-settings-channel-title",
+      },
+        h("div", { className: "dsh-settings-group-head" },
+          h("h2", { className: "dsh-settings-group-title", id: "dsh-shell-settings-channel-title" }, channelT("settingsTitle")),
+          h("p", { className: "dsh-settings-group-desc" }, channelT("settingsChannelDesc"))),
+
+        h("div", { className: "dsh-settings-card" },
+          h("h3", { className: "dsh-settings-card-title" }, channelT("settingsWhitelistTitle")),
+          h("label", { className: "dsh-settings-check" },
             h("input", {
-              type: "number", style: controlStyle, value: model.audit && model.audit.maxEntries,
-              onChange: (event) => setModel({ ...model, audit: { ...(model.audit || {}), maxEntries: Number(event.target.value) } }),
+              type: "checkbox",
+              checked: model.whitelist && model.whitelist.enabled !== false,
+              onChange: (event) => updateWhitelist({ enabled: event.target.checked }),
             }),
-            h("input", {
-              type: "number", style: controlStyle, value: model.audit && model.audit.retentionDays,
-              onChange: (event) => setModel({ ...model, audit: { ...(model.audit || {}), retentionDays: Number(event.target.value) } }),
-            }))),
-        h("p", { style: sectionTitleStyle }, channelT("settingsRecent")),
-        (recent || []).length === 0
-          ? h("p", { style: helpStyle }, channelT("settingsRecentEmpty"))
-          : (recent || []).map((item) => h("div", { key: `${item.at}-${item.id}`, style: { ...sectionStyle, paddingTop: 8 } },
-            h("p", { style: helpStyle }, `${item.at || ""} · ${item.title || ""} · ${item.outcome === "cached" ? channelT("resultCached") : (item.outcome || "")}${item.blocked ? channelT("settingsBlockedSuffix") : ""}${(item.fieldNames || []).length ? channelT("settingsFieldsSuffix", { fields: item.fieldNames.join(", ") }) : ""}`),
-            h("p", { style: helpStyle }, channelT("settingsCallerLine", {
-              user: (item.caller && item.caller.user) || channelT("unknownUser"),
-              exe: (item.caller && item.caller.exe) || "",
-              commandLine: (item.caller && item.caller.commandLine) || "",
-            })),
-            item.caller && item.caller.exe
-              ? h("button", { style: pageButton, onClick: () => trustCaller(item) }, channelT("settingsJoinWhitelist"))
-              : null)),
-        h("p", { style: sectionTitleStyle }, channelT("settingsCache")),
-        h("div", { style: actionsStyle },
-          h("button", { style: pageButton, onClick: () => void loadCache() }, channelT("settingsCacheRefresh"))),
-        !cacheLoaded ? h("p", { style: helpStyle }, channelT("settingsCacheLoading")) : null,
-        cacheNotice !== "" ? h("p", { style: helpStyle, role: "alert" }, cacheNotice) : null,
-        cacheLoaded && cacheEntries.length === 0 && cacheNotice === ""
-          ? h("p", { style: helpStyle }, channelT("settingsCacheEmpty"))
-          : cacheLoaded ? cacheEntries.map((entry) => {
-            const sourceLine = channelT("settingsCallerLine", {
-              user: (entry.source && entry.source.user) || channelT("unknownUser"),
-              exe: (entry.source && entry.source.exe) || "",
-              commandLine: (entry.source && entry.source.commandLine) || "",
-            });
-            return h("div", { key: entry.id, style: { ...sectionStyle, paddingTop: 8 } },
-              h("p", { style: { ...helpStyle, whiteSpace: "pre-wrap" } }, entry.description || ""),
-              h("p", {
-                style: { ...helpStyle, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-                title: sourceLine,
-              }, sourceLine),
-              h("p", { style: helpStyle }, channelT("settingsFieldsSuffix", {
-                fields: channelCacheFieldsText(entry.fields),
-              })),
-              h("p", { style: helpStyle }, channelT("settingsCacheMeta", {
-                createdAt: entry.createdAt || "",
-                expiresAt: entry.expiresAt || "",
-                ttlMinutes: entry.ttlMinutes ?? 0,
-                remaining: entry.remainingUses ?? 0,
-                max: entry.maxUses ?? 0,
-              })),
-              h("div", { style: actionsStyle },
+            channelT("settingsWhitelistToggle")),
+          h("p", { className: "dsh-settings-help" }, channelT("settingsWhitelistHelp")),
+          entries.length === 0
+            ? h("p", { className: "dsh-settings-help" }, channelT("settingsWhitelistEmpty"))
+            : entries.map((entry, index) => {
+              const entryError = errors.entries[index] || { name: "", exe: "" };
+              return h("div", { className: "dsh-settings-entry", key: entry.id || index },
+              h("div", { className: "dsh-settings-entry-head" },
+                h("h4", { className: "dsh-settings-entry-title" }, channelT("settingsEntryTitle", { index: index + 1 })),
                 h("button", {
-                  style: pageButton,
-                  disabled: cacheBusy === entry.id,
-                  onClick: () => void removeCacheEntryFromList(entry.id),
-                }, channelT("settingsCacheDelete"))));
-          }) : null,
-        h("p", { style: sectionTitleStyle }, channelT("settingsUsage")),
-        h("p", { style: helpStyle }, channelT("settingsUsageCli")),
-        h("p", { style: helpStyle }, channelT("settingsEndpoint")),
-        h("p", { style: helpStyle }, channelT("settingsRemote")),
-        h("div", { style: actionsStyle },
-          h("button", { style: pageButton, disabled: busy || !loaded, onClick: save }, channelT("settingsSave")),
-          !loaded && notice === "" ? h("span", { style: helpStyle }, channelT("settingsLoading")) : null,
-          notice !== "" ? h("span", { style: { ...helpStyle, fontWeight: 600 } }, notice) : null));
+                  type: "button",
+                  className: "dsh-settings-button dsh-settings-button-danger",
+                  onClick: () => removeEntry(index),
+                }, channelT("settingsRemove"))),
+              h("label", { className: "dsh-settings-field" },
+                h("span", { className: "dsh-settings-label" }, channelT("settingsName")),
+                h("input", {
+                  className: "dsh-settings-input",
+                  value: entry.name,
+                  onChange: (event) => updateEntry(index, { name: event.target.value }),
+                }),
+                showErrors && entryError.name
+                  ? h("p", { className: "dsh-settings-error", role: "alert" }, entryError.name)
+                  : null),
+              h("label", { className: "dsh-settings-field" },
+                h("span", { className: "dsh-settings-label" }, channelT("settingsExe")),
+                h("input", {
+                  className: "dsh-settings-input",
+                  value: entry.exe,
+                  onChange: (event) => updateEntry(index, { exe: event.target.value }),
+                }),
+                showErrors && entryError.exe
+                  ? h("p", { className: "dsh-settings-error", role: "alert" }, entryError.exe)
+                  : null),
+              h("label", { className: "dsh-settings-field" },
+                h("span", { className: "dsh-settings-label" }, channelT("settingsArgs")),
+                h("input", {
+                  className: "dsh-settings-input",
+                  value: entry.argsContains,
+                  onChange: (event) => updateEntry(index, { argsContains: event.target.value }),
+                })),
+              h("label", { className: "dsh-settings-field" },
+                h("span", { className: "dsh-settings-label" }, channelT("settingsNote")),
+                h("input", {
+                  className: "dsh-settings-input",
+                  value: entry.note || "",
+                  onChange: (event) => updateEntry(index, { note: event.target.value }),
+                })),
+              h("label", { className: "dsh-settings-check" },
+                h("input", {
+                  type: "checkbox",
+                  checked: entry.enabled !== false,
+                  onChange: (event) => updateEntry(index, { enabled: event.target.checked }),
+                }),
+                channelT("settingsEnabled")));
+            }),
+          h("div", { className: "dsh-settings-actions" },
+            h("button", {
+              type: "button",
+              className: "dsh-settings-button",
+              style: { color: "inherit" },
+              onClick: () => addEntry(),
+            }, channelT("settingsAddEntry")))),
+
+        h("div", { className: "dsh-settings-card" },
+          h("h3", { className: "dsh-settings-card-title" }, channelT("settingsBehavior")),
+          h("div", { className: "dsh-settings-two" },
+            h("label", { className: "dsh-settings-field" },
+              h("span", { className: "dsh-settings-label" }, channelT("settingsDefaultTimeout")),
+              h("input", {
+                type: "number",
+                className: "dsh-settings-input",
+                value: model.defaultTimeoutMs,
+                onChange: (event) => editModel({ ...model, defaultTimeoutMs: Number(event.target.value) }),
+              }),
+              showErrors && errors.defaultTimeoutMs
+                ? h("p", { className: "dsh-settings-error", role: "alert" }, errors.defaultTimeoutMs)
+                : null),
+            h("label", { className: "dsh-settings-field" },
+              h("span", { className: "dsh-settings-label" }, channelT("settingsMaxPending")),
+              h("input", {
+                type: "number",
+                className: "dsh-settings-input",
+                value: model.maxPending,
+                onChange: (event) => editModel({ ...model, maxPending: Number(event.target.value) }),
+              }),
+              showErrors && errors.maxPending
+                ? h("p", { className: "dsh-settings-error", role: "alert" }, errors.maxPending)
+                : null)),
+          h("label", { className: "dsh-settings-check" },
+            h("input", {
+              type: "checkbox",
+              checked: model.autoOpen !== false,
+              onChange: (event) => editModel({ ...model, autoOpen: event.target.checked }),
+            }),
+            channelT("settingsAutoOpen")),
+          h("label", { className: "dsh-settings-check" },
+            h("input", {
+              type: "checkbox",
+              checked: !model.audit || model.audit.enabled !== false,
+              onChange: (event) => editModel({ ...model, audit: { ...(model.audit || {}), enabled: event.target.checked } }),
+            }),
+            channelT("settingsAuditEnabled")),
+          h("p", { className: "dsh-settings-label" }, channelT("settingsAuditLimits")),
+          h("div", { className: "dsh-settings-two" },
+            h("label", { className: "dsh-settings-field" },
+              h("span", { className: "dsh-settings-label" }, channelT("settingsAuditEntries")),
+              h("input", {
+                type: "number",
+                className: "dsh-settings-input",
+                value: model.audit && model.audit.maxEntries,
+                onChange: (event) => editModel({ ...model, audit: { ...(model.audit || {}), maxEntries: Number(event.target.value) } }),
+              }),
+              showErrors && errors.auditEntries
+                ? h("p", { className: "dsh-settings-error", role: "alert" }, errors.auditEntries)
+                : null),
+            h("label", { className: "dsh-settings-field" },
+              h("span", { className: "dsh-settings-label" }, channelT("settingsAuditDays")),
+              h("input", {
+                type: "number",
+                className: "dsh-settings-input",
+                value: model.audit && model.audit.retentionDays,
+                onChange: (event) => editModel({ ...model, audit: { ...(model.audit || {}), retentionDays: Number(event.target.value) } }),
+              }),
+              showErrors && errors.auditDays
+                ? h("p", { className: "dsh-settings-error", role: "alert" }, errors.auditDays)
+                : null))),
+
+        h("p", { className: "dsh-settings-help" }, channelT("settingsPendingSaveHint")),
+        h("div", { className: "dsh-settings-footer" },
+          h("button", {
+            type: "button",
+            className: "dsh-settings-button dsh-settings-button-primary",
+            style: { color: "inherit" },
+            disabled: busy || !loaded,
+            onClick: save,
+          }, channelT("settingsSave")),
+          !loaded && notice === "" ? h("p", { className: "dsh-settings-status" }, channelT("settingsLoading")) : null,
+          notice !== "" ? h("p", {
+            className: "dsh-settings-status",
+            role: "status",
+            "data-tone": noticeTone,
+          }, notice) : null),
+
+        h("details", { className: "dsh-settings-card dsh-settings-details" },
+          h("summary", { className: "dsh-settings-card-title" }, channelT("settingsUsage")),
+          h("p", { className: "dsh-settings-help" }, channelT("settingsUsageCli")),
+          h("p", { className: "dsh-settings-help" }, channelT("settingsEndpoint")),
+          h("p", { className: "dsh-settings-help" }, channelT("settingsRemote"))),
+
+        h("div", { className: "dsh-settings-subhead" },
+          h("h3", { className: "dsh-settings-card-title" }, channelT("settingsRuntimeTitle")),
+          h("p", { className: "dsh-settings-help" }, channelT("settingsRuntimeHelp"))),
+
+        h("div", { className: "dsh-settings-card" },
+          h("h4", { className: "dsh-settings-card-title" }, channelT("settingsRecent")),
+          recent === null
+            ? h("p", { className: "dsh-settings-help" }, channelT("settingsRecentLoading"))
+            : recentError !== ""
+              ? h("p", { className: "dsh-settings-error", role: "alert" }, recentError)
+              : (recent || []).length === 0
+                ? h("p", { className: "dsh-settings-help" }, channelT("settingsRecentEmpty"))
+                : (recent || []).map((item) => {
+                  const outcomeKey = RECENT_OUTCOME_KEYS[item.outcome];
+                  const outcome = outcomeKey ? channelT(outcomeKey) : (item.outcome || "");
+                  return h("div", { key: `${item.at}-${item.id}`, className: "dsh-settings-entry" },
+              h("p", { className: "dsh-settings-help" }, `${item.at || ""} · ${item.title || ""} · ${outcome}${item.blocked ? channelT("settingsBlockedSuffix") : ""}${(item.fieldNames || []).length ? channelT("settingsFieldsSuffix", { fields: item.fieldNames.join(", ") }) : ""}`),
+              h("p", { className: "dsh-settings-help" }, channelT("settingsCallerLine", {
+                user: (item.caller && item.caller.user) || channelT("unknownUser"),
+                exe: (item.caller && item.caller.exe) || "",
+                commandLine: (item.caller && item.caller.commandLine) || "",
+              })),
+              item.caller && item.caller.exe
+                ? h("div", { className: "dsh-settings-actions" },
+                  h("button", {
+                    type: "button",
+                    className: "dsh-settings-button",
+                    style: { color: "inherit" },
+                    onClick: () => trustCaller(item),
+                  }, channelT("settingsJoinWhitelist")))
+                : null);
+                })),
+
+        h("div", { className: "dsh-settings-card" },
+          h("div", { className: "dsh-settings-card-head" },
+            h("h4", { className: "dsh-settings-card-title" }, channelT("settingsCache")),
+            h("button", {
+              type: "button",
+              className: "dsh-settings-button",
+              style: { color: "inherit" },
+              onClick: () => void loadCache(),
+            }, channelT("settingsCacheRefresh"))),
+          !cacheLoaded ? h("p", { className: "dsh-settings-help" }, channelT("settingsCacheLoading")) : null,
+          cacheNotice !== "" ? h("p", { className: "dsh-settings-error", role: "alert" }, cacheNotice) : null,
+          cacheLoaded && cacheEntries.length === 0 && cacheNotice === ""
+            ? h("p", { className: "dsh-settings-help" }, channelT("settingsCacheEmpty"))
+            : cacheLoaded ? cacheEntries.map((entry) => {
+              const sourceLine = channelT("settingsCallerLine", {
+                user: (entry.source && entry.source.user) || channelT("unknownUser"),
+                exe: (entry.source && entry.source.exe) || "",
+                commandLine: (entry.source && entry.source.commandLine) || "",
+              });
+              return h("div", { key: entry.id, className: "dsh-settings-entry" },
+                h("p", { className: "dsh-settings-help", style: { whiteSpace: "pre-wrap" } }, entry.description || ""),
+                h("p", {
+                  className: "dsh-settings-help",
+                  style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+                  title: sourceLine,
+                }, sourceLine),
+                h("p", { className: "dsh-settings-help" }, channelT("settingsFieldsSuffix", {
+                  fields: channelCacheFieldsText(entry.fields),
+                })),
+                h("p", { className: "dsh-settings-help" }, channelT("settingsCacheMeta", {
+                  createdAt: entry.createdAt || "",
+                  expiresAt: entry.expiresAt || "",
+                  ttlMinutes: entry.ttlMinutes ?? 0,
+                  remaining: entry.remainingUses ?? 0,
+                  max: entry.maxUses ?? 0,
+                })),
+                h("div", { className: "dsh-settings-actions" },
+                  h("button", {
+                    type: "button",
+                    className: "dsh-settings-button dsh-settings-button-danger",
+                    disabled: cacheBusy === entry.id,
+                    onClick: () => void removeCacheEntryFromList(entry.id),
+                  }, channelT("settingsCacheDelete"))));
+            }) : null));
     }
 
     function ConfigForm() {
       const [model, setModel] = useState(configCache || DEFAULT_CONFIG);
-      const [notice, setNotice] = useState("");
+      const [savedWebhook, setSavedWebhook] = useState(savedWebhookSnapshot(configCache));
+      const [switchNotice, setSwitchNotice] = useState("");
+      const [switchTone, setSwitchTone] = useState("");
       const [busy, setBusy] = useState(false);
       // Nothing may be saved before the real file has been read: the form
       // starts from the defaults, and saving those would overwrite the file.
       const [loaded, setLoaded] = useState(configCache !== null);
       const [interfaces, setInterfaces] = useState(interfacesCache);
+      const [interfacesError, setInterfacesError] = useState("");
+      const [manualAddresses, setManualAddresses] = useState(
+        ((configCache || DEFAULT_CONFIG).network?.addresses || []).join("\n"),
+      );
       const [health, setHealth] = useState(healthCache);
+      const [loadError, setLoadError] = useState("");
+      const [webhookNotice, setWebhookNotice] = useState("");
+      const [webhookTone, setWebhookTone] = useState("");
+      const [shortcutNotice, setShortcutNotice] = useState("");
+      const [shortcutTone, setShortcutTone] = useState("");
 
       if (healthCache === undefined && !healthLoading) {
         healthLoading = true;
         fetch("/dsh-tools/health")
-          .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`健康检查失败（${response.status}）`))))
+          .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`))))
           .then((body) => { healthCache = body.health ?? null; setHealth(healthCache); })
           .catch(() => { healthCache = null; setHealth(null); })
           .finally(() => { healthLoading = false; });
@@ -1094,43 +1488,85 @@ window.__ModuleLoader__.load({
       if (interfacesCache === null && !interfacesLoading) {
         interfacesLoading = true;
         fetch("/dsh-tools/interfaces")
-          .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`网卡读取失败（${response.status}）`))))
-          .then((body) => { interfacesCache = body.interfaces || []; setInterfaces(interfacesCache); })
-          .catch(() => { interfacesCache = []; setInterfaces([]); })
+          .then((response) => (response.ok
+            ? response.json()
+            : Promise.reject(Object.assign(new Error(channelT("httpStatus", { status: response.status })), { status: response.status }))))
+          .then((body) => {
+            interfacesCache = body.interfaces || [];
+            setInterfaces(interfacesCache);
+            setInterfacesError("");
+          })
+          .catch((error) => {
+            interfacesCache = [];
+            setInterfaces([]);
+            setInterfacesError(error && error.message ? error.message : channelT("settingsInterfacesUnknownError"));
+          })
           .finally(() => { interfacesLoading = false; });
       }
 
       if (!configCache && !configLoading) {
         configLoading = true;
         fetch("/dsh-tools/report-config")
-          .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`读取配置失败（${response.status}）`))))
-          .then((next) => { configCache = next; setModel(next); setLoaded(true); })
-          .catch((error) => setNotice(
-            `${error && error.message ? error.message : error}：下面显示的是默认值、未载入，保存已禁用，避免覆盖现有配置。`,
-          ))
+          .then((response) => (response.ok
+            ? response.json()
+            : Promise.reject(Object.assign(new Error(channelT("httpStatus", { status: response.status })), { status: response.status }))))
+          .then((next) => {
+            configCache = next;
+            setModel(next);
+            setManualAddresses((next.network?.addresses || []).join("\n"));
+            setSavedWebhook(savedWebhookSnapshot(next));
+            setLoaded(true);
+            setLoadError("");
+          })
+          .catch((error) => {
+            const detail = error && error.status !== undefined
+              ? error.status
+              : (error && error.message ? error.message : channelT("settingsInterfacesUnknownError"));
+            setLoadError(channelT("settingsReportConfigLoadFailed", { status: detail }));
+          })
           .finally(() => { configLoading = false; });
       }
 
-      const setReport = (key, value) => setModel((current) => ({
-        ...current, report: { ...current.report, [key]: value },
-      }));
-      const setWebhook = (key, value) => setModel((current) => ({
-        ...current, webhook: { ...current.webhook, [key]: value },
-      }));
-      const setNetwork = (key, value) => setModel((current) => ({
-        ...current, network: { ...(current.network || DEFAULT_CONFIG.network), [key]: value },
-      }));
+      const setReport = (key, value) => {
+        setSwitchNotice("");
+        setSwitchTone("");
+        if (key === "webhook") {
+          setWebhookNotice("");
+          setWebhookTone("");
+        }
+        setModel((current) => ({
+          ...current, report: { ...current.report, [key]: value },
+        }));
+      };
+      const setWebhook = (key, value) => {
+        setSwitchNotice("");
+        setSwitchTone("");
+        setWebhookNotice("");
+        setWebhookTone("");
+        setModel((current) => ({
+          ...current, webhook: { ...current.webhook, [key]: value },
+        }));
+      };
+      const setNetwork = (key, value) => {
+        setSwitchNotice("");
+        setSwitchTone("");
+        setModel((current) => ({
+          ...current, network: { ...(current.network || DEFAULT_CONFIG.network), [key]: value },
+        }));
+      };
       const network = model.network || DEFAULT_CONFIG.network;
-      const toggleAddress = (address, checked) => setNetwork(
-        "addresses",
-        checked
+      const toggleAddress = (address, checked) => {
+        const addresses = checked
           ? [...new Set([...(network.addresses || []), address])]
-          : (network.addresses || []).filter((item) => item !== address),
-      );
+          : (network.addresses || []).filter((item) => item !== address);
+        setNetwork("addresses", addresses);
+        setManualAddresses(addresses.join("\n"));
+      };
       const refreshInterfaces = () => {
         interfacesCache = null;
         interfacesLoading = false;
         setInterfaces(null);
+        setInterfacesError("");
       };
 
       const save = async () => {
@@ -1138,14 +1574,22 @@ window.__ModuleLoader__.load({
         try {
           const result = await postJson("/dsh-tools/report-config", model);
           if (!result.ok) {
-            setNotice((result.body.errors || [`保存失败（${result.status}）`]).join("；"));
+            const errors = result.body.errors;
+            setSwitchNotice(errors && errors.length
+              ? errors.join("；")
+              : channelT("settingsSaveFailed", { status: result.status }));
+            setSwitchTone("error");
           } else {
             configCache = result.body;
             setModel(result.body);
-            setNotice("已保存");
+            setManualAddresses((result.body.network?.addresses || []).join("\n"));
+            setSavedWebhook(savedWebhookSnapshot(result.body));
+            setSwitchNotice(channelT("settingsSaved"));
+            setSwitchTone("success");
           }
         } catch (error) {
-          setNotice(String(error && error.message ? error.message : error));
+          setSwitchNotice(String(error && error.message ? error.message : error));
+          setSwitchTone("error");
         } finally {
           setBusy(false);
         }
@@ -1155,11 +1599,15 @@ window.__ModuleLoader__.load({
         setBusy(true);
         try {
           const result = await postJson("/dsh-tools/report-test", {});
-          setNotice(result.ok
-            ? `测试已发送（HTTP ${result.body.status}）`
-            : `测试失败：${result.body.error || result.status}`);
+          setWebhookTone(result.ok ? "success" : "error");
+          setWebhookNotice(result.ok
+            ? channelT("settingsTestSent", { status: result.body.status })
+            : channelT("settingsTestFailed", { error: result.body.error || result.status }));
         } catch (error) {
-          setNotice(String(error && error.message ? error.message : error));
+          setWebhookTone("error");
+          setWebhookNotice(channelT("settingsTestFailed", {
+            error: error && error.message ? error.message : error,
+          }));
         } finally {
           setBusy(false);
         }
@@ -1169,102 +1617,220 @@ window.__ModuleLoader__.load({
         setBusy(true);
         try {
           const result = await postJson("/dsh-tools/shortcut", {});
-          setNotice(result.ok
-            ? `快捷方式已创建：${result.body.path}`
-            : `创建失败：${result.body.error || result.status}`);
+          setShortcutTone(result.ok ? "success" : "error");
+          setShortcutNotice(result.ok
+            ? channelT("settingsShortcutCreated", { path: result.body.path })
+            : channelT("settingsShortcutFailed", { error: result.body.error || result.status }));
         } catch (error) {
-          setNotice(String(error && error.message ? error.message : error));
+          setShortcutTone("error");
+          setShortcutNotice(channelT("settingsShortcutFailed", {
+            error: error && error.message ? error.message : error,
+          }));
         } finally {
           setBusy(false);
         }
       };
 
-      return h("div", { style: pageStyle },
-        health && health.warning && h("div", { style: { ...sectionStyle, borderTop: "none", paddingTop: 0 } },
-          h("p", { style: sectionTitleStyle }, "需要先建立 profile 联接"),
-          h("p", { style: helpStyle }, health.warning),
-          h("pre", {
-            style: {
-              ...controlStyle, margin: 0, overflowX: "auto", whiteSpace: "pre-wrap", wordBreak: "break-all",
-            },
-          }, health.command),
-          h("p", { style: helpStyle }, "选中上面的命令复制到 PowerShell 里执行；联接建立后这一条会消失。")),
-        h("div", { style: sectionStyle },
-          h("p", { style: sectionTitleStyle }, "切换成功后的上报"),
-          h("p", { style: helpStyle }, "每个通道独立执行；某个通道失败只写日志，不影响切换本身。"),
-          h("label", { style: checkStyle },
-            h("input", { type: "checkbox", checked: model.report.browser === true, onChange: (e) => setReport("browser", e.target.checked) }),
-            "打开本地浏览器（带 token 的地址）"),
-          h("label", { style: checkStyle },
-            h("input", { type: "checkbox", checked: model.report.clipboard === true, onChange: (e) => setReport("clipboard", e.target.checked) }),
-            "复制到剪贴板（带 token 的地址）"),
-          h("label", { style: checkStyle },
-            h("input", { type: "checkbox", checked: model.report.dialog === true, onChange: (e) => setReport("dialog", e.target.checked) }),
-            "弹窗（显示地址，关闭后消失）"),
-          h("label", { style: checkStyle },
-            h("input", { type: "checkbox", checked: model.report.webhook === true, onChange: (e) => setReport("webhook", e.target.checked) }),
-            "发送到网络（POST 一份 JSON，5 秒超时、不重试）")),
+      const webhookOn = model.report.webhook === true;
+      const webhookDirty = !savedWebhook || !savedWebhook.enabled || webhookOn !== savedWebhook.enabled
+        || model.webhook.url !== savedWebhook.url || model.webhook.template !== savedWebhook.template;
+      return h("div", { className: "dsh-shell-settings" },
+        h("style", null, SETTINGS_CSS),
+        loadError !== "" ? h("div", {
+          className: "dsh-settings-alert dsh-settings-alert-error",
+          role: "alert",
+        }, h("p", { className: "dsh-settings-error" }, loadError)) : null,
+        health && health.warning ? h("div", {
+          className: "dsh-settings-alert dsh-settings-alert-warn",
+          role: "alert",
+        },
+          h("h2", { className: "dsh-settings-card-title" }, channelT("settingsHealthTitle")),
+          h("p", { className: "dsh-settings-help" }, health.warning),
+          h("pre", { className: "dsh-settings-code" }, health.command),
+          h("p", { className: "dsh-settings-help" }, channelT("settingsHealthHelp"))) : null,
 
-        h("div", { style: sectionStyle },
-          h("p", { style: sectionTitleStyle }, "网络接口"),
-          h("label", { style: fieldStyle }, "API 地址",
-            h("input", {
-              style: { ...controlStyle, opacity: model.report.webhook === true ? 1 : 0.5 },
-              value: model.webhook.url, placeholder: "https://example.com/hook",
-              onChange: (e) => setWebhook("url", e.target.value),
-            })),
-          h("label", { style: fieldStyle }, "JSON 模板",
-            h("textarea", {
-              style: { ...controlStyle, minHeight: 92, opacity: model.report.webhook === true ? 1 : 0.5 },
-              value: model.webhook.template,
-              onChange: (e) => setWebhook("template", e.target.value),
-            })),
-          h("p", { style: helpStyle }, "占位符：{url} 带 token 的完整地址 · {token} 仅 token · {port} 端口 · {target} web 或 client · {time} ISO 时间 · {IP_addresses} 监听的网卡地址（多个用英文逗号分隔；仅回环为 127.0.0.1，桌面客户端为空）。未知的 {…} 原样保留，替换后必须仍是合法 JSON。"),
-          h("p", { style: helpStyle }, "切到桌面客户端时没有浏览器地址，{url} 与 {token} 是空串；只想要通知就不必在模板里写它们。"),
-          h("p", { style: helpStyle }, "{url} 与 {token} 等同于本次登录凭证，网络通道会把它交给该地址——只填你信任的接口。「发送测试」用示例地址真实发送一次。")),
+        h("section", {
+          className: "dsh-settings-group",
+          "aria-labelledby": "dsh-shell-settings-switch-title",
+        },
+          h("div", { className: "dsh-settings-group-head" },
+            h("h2", {
+              className: "dsh-settings-group-title",
+              id: "dsh-shell-settings-switch-title",
+            }, channelT("settingsSwitchGroup")),
+            h("p", { className: "dsh-settings-group-desc" }, channelT("settingsSwitchGroupDesc"))),
 
-        h("div", { style: sectionStyle },
-          h("p", { style: sectionTitleStyle }, "网络发布"),
-          h("p", { style: helpStyle }, "未选择任何网卡时不会启动 relay：只有本机 127.0.0.1 能访问。"),
-          h("p", { style: sectionTitleStyle }, "本机网卡"),
-          (interfaces || []).map((item) => h("label", { style: checkStyle, key: item.address },
-            h("input", {
-              type: "checkbox",
-              checked: (network.addresses || []).includes(item.address),
-              disabled: network.loopbackOnly === true,
-              onChange: (e) => toggleAddress(item.address, e.target.checked),
-            }),
-            `${item.name} · ${item.address}`)),
-          interfaces !== null && (interfaces || []).length === 0
-            && h("p", { style: helpStyle }, "没有检测到可用的 IPv4 网卡。"),
-          h("div", { style: actionsStyle },
-            h("button", { style: pageButton, disabled: network.loopbackOnly === true, onClick: refreshInterfaces }, "重新检测网卡")),
-          h("label", { style: fieldStyle }, "手动添加地址（每行一个）",
-            h("textarea", {
-              style: { ...controlStyle, minHeight: 56, opacity: network.loopbackOnly ? 0.5 : 1 },
-              value: (network.addresses || []).join("\n"),
-              disabled: network.loopbackOnly,
-              onChange: (e) => setNetwork("addresses", e.target.value.split(/[\s,]+/).filter(Boolean)),
-            })),
-          h("p", { style: helpStyle }, "手动填写用于此刻没连上的网卡（例如 VPN）；连不上时只损失那一个入口。"),
-          h("label", { style: checkStyle },
-            h("input", { type: "checkbox", checked: network.loopbackOnly === true, onChange: (e) => setNetwork("loopbackOnly", e.target.checked) }),
-            "只绑定回环（不启动 relay）"),
-          h("p", { style: helpStyle }, "勾上后完全不发布到局域网。DSH 不允许监听 0.0.0.0，这里也不接受。")),
+          h("div", { className: "dsh-settings-card" },
+            h("h3", { className: "dsh-settings-card-title" }, channelT("settingsActionsTitle")),
+            h("p", { className: "dsh-settings-help" }, channelT("settingsActionsHelp")),
+            h("label", { className: "dsh-settings-check" },
+              h("input", {
+                type: "checkbox",
+                checked: model.report.browser === true,
+                onChange: (event) => setReport("browser", event.target.checked),
+              }),
+              channelT("settingsBrowser")),
+            h("label", { className: "dsh-settings-check" },
+              h("input", {
+                type: "checkbox",
+                checked: model.report.clipboard === true,
+                onChange: (event) => setReport("clipboard", event.target.checked),
+              }),
+              channelT("settingsClipboard")),
+            h("label", { className: "dsh-settings-check" },
+              h("input", {
+                type: "checkbox",
+                checked: model.report.dialog === true,
+                onChange: (event) => setReport("dialog", event.target.checked),
+              }),
+              channelT("settingsDialog"))),
 
-        h("div", { style: sectionStyle },
-          h("p", { style: sectionTitleStyle }, "启动器快捷方式"),
-          h("p", { style: helpStyle }, "在桌面创建一个指向启动器的快捷方式；双击它等于运行 dsh-tools（无参数菜单），以后不必再开终端敲命令。"),
-          h("div", { style: actionsStyle },
-            h("button", { style: pageButton, disabled: busy, onClick: createShortcut }, "创建桌面快捷方式"))),
+          h("div", { className: "dsh-settings-card" },
+            h("h3", { className: "dsh-settings-card-title" }, channelT("settingsWebhookTitle")),
+            h("p", { className: "dsh-settings-help" }, channelT("settingsWebhookHelp")),
+            h("label", { className: "dsh-settings-check" },
+              h("input", {
+                type: "checkbox",
+                checked: webhookOn,
+                onChange: (event) => setReport("webhook", event.target.checked),
+              }),
+              channelT("settingsWebhookToggle")),
+            h("label", { className: "dsh-settings-field" },
+              h("span", { className: "dsh-settings-label" }, channelT("settingsApiUrl")),
+              h("input", {
+                className: "dsh-settings-input",
+                value: model.webhook.url,
+                placeholder: "https://example.com/hook",
+                disabled: !webhookOn,
+                onChange: (event) => setWebhook("url", event.target.value),
+              })),
+            h("label", { className: "dsh-settings-field" },
+              h("span", { className: "dsh-settings-label" }, channelT("settingsTemplate")),
+              h("textarea", {
+                className: "dsh-settings-input dsh-settings-textarea",
+                value: model.webhook.template,
+                disabled: !webhookOn,
+                onChange: (event) => setWebhook("template", event.target.value),
+              })),
+            h("details", { className: "dsh-settings-details" },
+              h("summary", null, channelT("settingsPlaceholderDetails")),
+              h("p", { className: "dsh-settings-help" }, channelT("settingsPlaceholders")),
+              h("p", { className: "dsh-settings-help" }, channelT("settingsClientEmpty")),
+              h("p", { className: "dsh-settings-warning" }, channelT("settingsSecretWarning"))),
+            h("div", { className: "dsh-settings-actions" },
+              h("button", {
+                type: "button",
+                className: "dsh-settings-button",
+                style: { color: "inherit" },
+                disabled: busy || !loaded || !webhookOn || webhookDirty,
+                title: !webhookOn
+                  ? channelT("settingsSendTestNeedsWebhook")
+                  : (webhookDirty ? channelT("settingsSendTestUnsaved") : undefined),
+                onClick: sendTest,
+              }, channelT("settingsSendTest")),
+              webhookNotice !== "" ? h("p", {
+                className: "dsh-settings-status",
+                role: "status",
+                "data-tone": webhookTone,
+              }, webhookNotice) : null)),
+
+          h("div", { className: "dsh-settings-card" },
+            h("h3", { className: "dsh-settings-card-title" }, channelT("settingsLanTitle")),
+            h("p", { className: "dsh-settings-help" }, channelT("settingsLanHelp")),
+            h("h4", { className: "dsh-settings-subtitle" }, channelT("settingsInterfaces")),
+            interfaces === null
+              ? h("p", { className: "dsh-settings-help" }, channelT("settingsInterfacesLoading"))
+              : interfacesError !== ""
+                ? h("p", { className: "dsh-settings-error", role: "alert" },
+                  channelT("settingsInterfacesError", { error: interfacesError }))
+                : interfaces.length === 0
+                  ? h("p", { className: "dsh-settings-help" }, channelT("settingsInterfacesEmpty"))
+                  : interfaces.map((item) => h("label", {
+                    className: "dsh-settings-check",
+                    key: item.address,
+                  },
+                    h("input", {
+                      type: "checkbox",
+                      checked: (network.addresses || []).includes(item.address),
+                      disabled: network.loopbackOnly === true,
+                      onChange: (event) => toggleAddress(item.address, event.target.checked),
+                    }),
+                    `${item.name} · ${item.address}`)),
+            h("div", { className: "dsh-settings-actions" },
+              h("button", {
+                type: "button",
+                className: "dsh-settings-button",
+                style: { color: "inherit" },
+                disabled: network.loopbackOnly === true,
+                onClick: refreshInterfaces,
+              }, channelT("settingsRefreshInterfaces"))),
+            h("label", { className: "dsh-settings-field" },
+              h("span", { className: "dsh-settings-label" }, channelT("settingsManualAddresses")),
+              h("textarea", {
+                className: "dsh-settings-input",
+                disabled: network.loopbackOnly === true,
+                value: manualAddresses,
+                onChange: (event) => {
+                  setManualAddresses(event.target.value);
+                  setNetwork("addresses", event.target.value.split(/[\s,]+/).filter(Boolean));
+                },
+              })),
+            h("p", { className: "dsh-settings-help" }, channelT("settingsManualHelp")),
+            h("label", { className: "dsh-settings-check" },
+              h("input", {
+                type: "checkbox",
+                checked: network.loopbackOnly === true,
+                onChange: (event) => setNetwork("loopbackOnly", event.target.checked),
+              }),
+              channelT("settingsLoopback")),
+            h("p", { className: "dsh-settings-help" }, channelT("settingsLoopbackHelp")),
+            h("p", { className: "dsh-settings-warning" }, channelT("settingsLanWarning"))),
+
+          h("div", { className: "dsh-settings-footer" },
+            h("button", {
+              type: "button",
+              className: "dsh-settings-button dsh-settings-button-primary",
+              style: { color: "inherit" },
+              disabled: busy || !loaded,
+              onClick: save,
+            }, channelT("settingsSaveSwitch")),
+            !loaded && switchNotice === "" && loadError === ""
+              ? h("p", { className: "dsh-settings-status" }, channelT("settingsLoading"))
+              : null,
+            switchNotice !== "" ? h("p", {
+              className: "dsh-settings-status",
+              role: "status",
+              "data-tone": switchTone,
+            }, switchNotice) : null)),
 
         h(ChannelSettings),
 
-        h("div", { style: actionsStyle },
-          h("button", { style: pageButton, disabled: busy || !loaded, onClick: save }, "保存"),
-          h("button", { style: pageButton, disabled: busy, onClick: sendTest }, "发送测试")),
-        !loaded && notice === "" && h("p", { style: helpStyle }, "正在读取配置…"),
-        notice !== "" && h("p", { style: { ...helpStyle, fontWeight: 600 } }, notice));
+        h("section", {
+          className: "dsh-settings-group",
+          "aria-labelledby": "dsh-shell-settings-launcher-title",
+        },
+          h("div", { className: "dsh-settings-group-head" },
+            h("h2", {
+              className: "dsh-settings-group-title",
+              id: "dsh-shell-settings-launcher-title",
+            }, channelT("settingsLauncherGroup")),
+            h("p", { className: "dsh-settings-group-desc" }, channelT("settingsLauncherGroupDesc"))),
+          h("div", { className: "dsh-settings-card" },
+            h("h3", { className: "dsh-settings-card-title" }, channelT("settingsLauncherCard")),
+            h("p", { className: "dsh-settings-help" }, channelT("settingsLauncherHelp")),
+            h("div", { className: "dsh-settings-actions" },
+              h("button", {
+                type: "button",
+                className: "dsh-settings-button",
+                style: { color: "inherit" },
+                disabled: busy,
+                onClick: createShortcut,
+              }, channelT("settingsCreateShortcut")),
+              shortcutNotice !== "" ? h("p", {
+                className: "dsh-settings-status",
+                role: "status",
+                "data-tone": shortcutTone,
+              }, shortcutNotice) : null))));
     }
 
     async function readState() {
@@ -1350,6 +1916,20 @@ window.__ModuleLoader__.load({
 
     function apply(ctx) {
       if (!ctx || !ctx.slots || typeof ctx.slots.register !== "function") return;
+      const locale = typeof ctx.get === "function" ? ctx.get("locale") : ctx.locale;
+      if (locale && typeof locale.register === "function" && typeof locale.bind === "function") {
+        const register = () => {
+          const translate = locale.bind(SETTINGS_NS);
+          const dispose = locale.register(SETTINGS_NS, { zh: CHANNEL_STRINGS.zh, en: CHANNEL_STRINGS.en });
+          hostTranslate = translate;
+          return () => {
+            if (hostTranslate === translate) hostTranslate = null;
+            dispose();
+          };
+        };
+        if (typeof ctx.effect === "function") ctx.effect(register, "dsh-shell-tools: locale");
+        else register();
+      }
       const mount = () => ctx.slots.register(
         { name: "sidebar.footer.action", id: "dsh-shell-tools", order: 60 },
         () => h(Entry),
@@ -1361,7 +1941,7 @@ window.__ModuleLoader__.load({
       // names that row; the key is <package>#<row id>.
       const mountRow = () => ctx.slots.register(
         { name: "plugins.row.config", key: "dsh-shell-tools#dsh-shell-tools" },
-        ({ view }) => (view === "summary" ? "外壳切换" : h(ConfigForm)),
+        ({ view }) => (view === "summary" ? channelT("settingsSummary") : h(ConfigForm)),
       );
       if (typeof ctx.slots.inject === "function") ctx.slots.inject("plugins.row.config", mountRow);
       else mountRow();

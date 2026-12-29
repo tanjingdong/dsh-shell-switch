@@ -1,6 +1,6 @@
 # dsh-shell-tools
 
-> 当前版本：**V1.4.1** · 支持 Windows 10/11 与 Linux（银河麒麟 V10）· [The Unlicense](LICENSE)
+> 当前版本：**V1.4.2** · 支持 Windows 10/11 与 Linux（银河麒麟 V10）· [The Unlicense](LICENSE)
 > 仓库、插件包名、插件 ID 与桌面/自启入口均已改为 `dsh-shell-tools`；命令行入口为 `dsh-tools`（`dsh-ask` 保留）。旧版安装需卸载后重新安装。
 
 DSH 的桌面客户端和网页端，是运行在同一个服务上的两套不同的壳。本项目让你可以方便地在两者之间切换，并且**共享同一套 profile 与资源**——于是你可以随时在桌面上干完活、切到浏览器里继续（进而实现远程操控）。

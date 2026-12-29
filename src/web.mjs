@@ -27,6 +27,16 @@ export function extractTokenUrl(text) {
   return match ? match[0] : null
 }
 
+/** The token carried by a tokenised url, or '' when there is none. */
+export function tokenFromUrl(url) {
+  if (!url) return ''
+  try {
+    return new URL(url).searchParams.get('token') ?? ''
+  } catch {
+    return ''
+  }
+}
+
 /** An HTTP answer at `/` means the host really serves, not just accepts TCP. */
 export async function httpReady(port, fetchImpl = globalThis.fetch, timeoutMs = 2000) {
   try {

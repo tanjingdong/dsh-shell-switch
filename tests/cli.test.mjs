@@ -366,6 +366,44 @@ test('firstRunNotice 在 loopbackOnly 时忽略残留地址', () => {
   )
 })
 
+test('上报信息带 token 与 ISO 时间；桌面客户端没有 token', async () => {
+  const cases = [
+    { target: 'web', url: 'http://127.0.0.1:3080/?token=secret', token: 'secret' },
+    { target: 'client', url: '', token: '' },
+  ]
+  for (const { target, url, token } of cases) {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-cli-tokenreport-'))
+    try {
+      const reports = []
+      const config = normalizeReportConfig({
+        report: { browser: false, clipboard: false, dialog: false, webhook: false },
+      })
+      const code = await startTarget(target, {
+        paths: { launcherDir: path.join(dir, 'launcher'), stateFile: path.join(dir, 'state.json') },
+        write: () => {},
+        readState: async () => ({ port: 3080 }),
+      }, {
+        loadConfig: async () => ({ config, firstRun: false }),
+        readConfig: async () => config,
+        startWebImpl: async (args) => ({ pid: 42, port: args.port, url }),
+        switchShell: async (seen, deps) => {
+          if (target === 'web') await deps.startWeb({ port: 3080 })
+          return { switched: true, target, port: 3080 }
+        },
+        report: async (args) => { reports.push(args); return null },
+      })
+      assert.equal(code, 0)
+      assert.equal(reports.length, 1)
+      assert.equal(reports[0].info.token, token, target)
+      const { time } = reports[0].info
+      assert.equal(typeof time, 'string', target)
+      assert.equal(new Date(time).toISOString(), time, `${target} 的 {time} 应为 ISO 时间`)
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  }
+})
+
 test('menu 循环依次分发，直到 exit 结束', async () => {
   const choices = ['status', 'restart', 'exit']
   const calls = []

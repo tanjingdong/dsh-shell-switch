@@ -117,7 +117,11 @@ function sampleConfig(overrides = {}) {
   }
 }
 
-function createFetch({ config, recent = [], calls = [], save } = {}) {
+function createFetch({
+  config, recent = [], calls = [], save,
+  reportConfig = { report: {}, webhook: {}, network: {} },
+  interfaces = [], interfacesError = '',
+} = {}) {
   return async (url, init = {}) => {
     const href = String(url)
     calls.push({ url: href, method: init.method || 'GET', body: init.body })
@@ -135,8 +139,11 @@ function createFetch({ config, recent = [], calls = [], save } = {}) {
     }
     if (href.includes('/channel/recent')) return reply({ recent })
     if (href.includes('/health')) return reply({ health: null })
-    if (href.includes('/interfaces')) return reply({ interfaces: [] })
-    return reply({ report: {}, webhook: {}, network: {} })
+    if (href.includes('/interfaces')) {
+      if (interfacesError) throw new Error(interfacesError)
+      return reply({ interfaces })
+    }
+    return reply(reportConfig)
   }
 }
 
@@ -184,7 +191,7 @@ test('安全交互通道读取配置与最近请求并保存完整配置', async
   const nameInput = findNode(tree, (node) => node.type === 'input' && node.props.value === '部署脚本')
   assert.ok(nameInput, 'existing whitelist entry must render')
   const words = texts(tree)
-  for (const expected of ['发布', 'alice', '/usr/bin/deploy --safe', '字段：env']) {
+  for (const expected of ['发布', 'alice', '/usr/bin/deploy --safe', '字段：env', '白名单条目 1']) {
     assert.ok(words.some((word) => word.includes(expected)), `missing recent detail ${expected}: ${JSON.stringify(words)}`)
   }
   const save = findNode(tree, (node) => node.type === 'button' && texts(node).includes('保存通道设置'))
@@ -212,7 +219,7 @@ test('最近请求显示被拦截记录并可一键加入白名单', async () =>
   await flush()
   const tree = page.render()
   const words = texts(tree)
-  for (const expected of ['部署', '（被拦截）', '字段：env, token', 'bob', '/usr/bin/deploy --prod']) {
+  for (const expected of ['部署', '已拒绝', '（被拦截）', '字段：env, token', 'bob', '/usr/bin/deploy --prod']) {
     assert.ok(words.some((word) => word.includes(expected)), `missing ${expected}: ${JSON.stringify(words)}`)
   }
   const join = findNode(tree, (node) => node.type === 'button' && texts(node).includes('加入白名单'))
@@ -264,8 +271,8 @@ test('安全交互通道设置支持英文文案', () => {
   ]) {
     assert.ok(words.some((word) => word.includes(expected)), `missing English settings label ${expected}: ${JSON.stringify(words)}`)
   }
-  const settings = findNode(tree, (node) => node.type === 'div'
-    && (node.children ?? []).some((child) => child?.type === 'p' && texts(child).includes('Secure interaction channel')))
+  const settings = findNode(tree, (node) => node.type === 'section'
+    && String(node.props?.className ?? '').includes('dsh-shell-settings-channel'))
   assert.ok(settings, 'settings section must render')
   const settingsWords = texts(settings)
   assert.ok(
@@ -296,10 +303,128 @@ test('通道设置保存失败时显示本地化通用错误而不回显服务�
   save.props.onClick()
   await flush()
   tree = page.render()
-  const settings = findNode(tree, (node) => node.type === 'div'
-    && (node.children ?? []).some((child) => child?.type === 'p' && texts(child).includes('Secure interaction channel')))
+  const settings = findNode(tree, (node) => node.type === 'section'
+    && String(node.props?.className ?? '').includes('dsh-shell-settings-channel'))
   assert.ok(settings)
   const settingsWords = texts(settings)
   assert.ok(settingsWords.some((word) => word.includes('Save failed (400)')), JSON.stringify(settingsWords))
   assert.ok(!settingsWords.some((word) => word.includes('路径')), JSON.stringify(settingsWords))
+})
+
+test('配置页在网络通知关闭时禁用接口字段与发送测试，开启后恢复', async () => {
+  const base = {
+    report: { browser: true, clipboard: true, dialog: true },
+    webhook: { url: 'https://example.test/hook', template: '{}' },
+    network: { addresses: [], loopbackOnly: false },
+  }
+  for (const enabled of [false, true]) {
+    const page = mountPage({
+      fetch: createFetch({
+        config: sampleConfig(),
+        reportConfig: { ...base, report: { ...base.report, webhook: enabled } },
+      }),
+    })
+    page.render()
+    await flush()
+    const tree = page.render()
+    const api = findNode(tree, (node) => node.type === 'input'
+      && node.props.placeholder === 'https://example.com/hook')
+    assert.ok(api, 'API input must render')
+    assert.equal(api.props.disabled, !enabled)
+    const test = findNode(tree, (node) => node.type === 'button' && texts(node).includes('发送测试'))
+    assert.ok(test, 'send test must render')
+    assert.equal(test.props.disabled, !enabled)
+  }
+})
+
+test('发送测试只使用已保存的网络通知设置', async () => {
+  const base = {
+    report: { browser: true, clipboard: true, dialog: true, webhook: true },
+    webhook: { url: 'https://example.test/hook', template: '{}' },
+    network: { addresses: [], loopbackOnly: false },
+  }
+  const page = mountPage({ fetch: createFetch({ config: sampleConfig(), reportConfig: base }) })
+  page.render()
+  await flush()
+  let tree = page.render()
+  let test = findNode(tree, (node) => node.type === 'button' && texts(node).includes('发送测试'))
+  assert.ok(test, 'send test must render')
+  assert.equal(test.props.disabled, false)
+  const api = findNode(tree, (node) => node.type === 'input'
+    && node.props.placeholder === 'https://example.com/hook')
+  api.props.onChange({ target: { value: 'https://changed.example.test/hook' } })
+  tree = page.render()
+  test = findNode(tree, (node) => node.type === 'button' && texts(node).includes('发送测试'))
+  assert.equal(test.props.disabled, true, 'unsaved webhook edits must disable the test')
+  assert.match(String(test.props.title ?? ''), /先保存/)
+})
+
+test('通道设置在保存前显示本地化校验错误且不提交非法配置', async () => {
+  const config = sampleConfig({
+    defaultTimeoutMs: 500,
+    maxPending: 99,
+    audit: { enabled: true, maxEntries: 0, retentionDays: 0 },
+    whitelist: {
+      enabled: true,
+      entries: [{ id: 'e1', name: '', exe: 'relative/path', argsContains: '', enabled: true, note: '' }],
+    },
+  })
+  const calls = []
+  const page = mountPage({ fetch: createFetch({ config, calls }) })
+  page.render()
+  await flush()
+  const tree = page.render()
+  const save = findNode(tree, (node) => node.type === 'button' && texts(node).includes('保存通道设置'))
+  assert.ok(save)
+  await save.props.onClick()
+  const words = texts(page.render())
+  for (const expected of [
+    '默认超时必须是', '最大待处理数必须是', '保留条数必须是', '保留天数必须是',
+    '请填写名称', '必须是绝对路径',
+  ]) {
+    assert.ok(words.some((word) => word.includes(expected)), `missing validation ${expected}: ${JSON.stringify(words)}`)
+  }
+  assert.equal(
+    calls.some((call) => call.url === '/dsh-tools/channel/config' && call.method === 'POST'),
+    false,
+    'invalid channel settings must not be posted',
+  )
+})
+
+test('最近请求加载中显示加载文案而不是暂无记录', async () => {
+  const page = mountPage({ fetch: createFetch({ config: sampleConfig(), recent: [] }) })
+  const words = texts(page.render())
+  assert.ok(words.some((word) => word.includes('正在读取记录')), JSON.stringify(words))
+  assert.ok(!words.some((word) => word.includes('暂无记录')), 'loading must not look like an empty history')
+  await flush()
+})
+
+test('手动添加地址保留输入中的换行，直到保存', async () => {
+  const reportConfig = {
+    report: { browser: true, clipboard: true, dialog: true, webhook: false },
+    webhook: { url: '', template: '{}' },
+    network: { addresses: ['10.0.0.2'], loopbackOnly: false },
+  }
+  const page = mountPage({ fetch: createFetch({ config: sampleConfig(), reportConfig }) })
+  page.render()
+  await flush()
+  let tree = page.render()
+  const manual = findNode(tree, (node) => node.type === 'textarea' && node.props.value === '10.0.0.2')
+  assert.ok(manual, 'manual addresses textarea must render')
+  manual.props.onChange({ target: { value: '10.0.0.2\n10.0.0.3\n' } })
+  tree = page.render()
+  const updated = findNode(tree, (node) => node.type === 'textarea'
+    && String(node.props.value).includes('10.0.0.3'))
+  assert.equal(updated.props.value, '10.0.0.2\n10.0.0.3\n')
+})
+
+test('网卡读取失败时显示错误而不是“没有检测到可用的 IPv4 网卡”', async () => {
+  const page = mountPage({
+    fetch: createFetch({ config: sampleConfig(), interfacesError: 'boom' }),
+  })
+  page.render()
+  await flush()
+  const words = texts(page.render())
+  assert.ok(words.some((word) => word.includes('读取网卡失败')), JSON.stringify(words.filter((w) => w.includes('网卡'))))
+  assert.ok(!words.some((word) => word.includes('没有检测到可用的 IPv4 网卡')), 'a failed read must not look like an empty list')
 })

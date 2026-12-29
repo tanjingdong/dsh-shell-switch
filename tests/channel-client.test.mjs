@@ -133,6 +133,29 @@ test('channelLang/channelT 按 navigator.language 选择中英文', () => {
   assert.equal(fallback.__channelTest.channelT('submit'), '提交')
 })
 
+test('client registers its dictionaries with the host locale and prefers its translator', () => {
+  const bundle = loadBundle({
+    navigator: { language: 'en-US' },
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+  })
+  const module = moduleOf(bundle)
+  const registered = []
+  const locale = {
+    register: (ns, dicts) => { registered.push({ ns, dicts }); return () => {} },
+    bind: (ns) => (key) => `host:${ns}:${key}`,
+  }
+  module.apply({
+    slots: { register: () => () => {}, inject: (name, mount) => { mount(); return () => {} } },
+    get: (name) => (name === 'locale' ? locale : undefined),
+    effect: (fn) => { fn() },
+  })
+  assert.equal(registered.length, 1)
+  assert.equal(registered[0].ns, 'dsh-shell-tools')
+  assert.equal(typeof registered[0].dicts.zh.settingsTitle, 'string')
+  assert.equal(typeof registered[0].dicts.en.settingsTitle, 'string')
+  assert.equal(module.__channelTest.channelT('settingsTitle'), 'host:dsh-shell-tools:settingsTitle')
+})
+
 test('ChannelCard 在英文与中文环境下渲染对应文案', () => {
   const en = moduleOf(loadBundle({ navigator: { language: 'en-US' } }))
   const enStrings = cardStrings(en)

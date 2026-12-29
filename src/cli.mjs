@@ -11,7 +11,7 @@ import { renderLauncherScript, writeLauncherScript } from './launcher-script.mjs
 import { fetchBusy, currentHostPort, detectCurrent, startClient, status, stopEverything, switchTo } from './launcher.mjs'
 import { reportSwitch, sendWebhook } from './report.mjs'
 import { readReportConfig, loadStartReportConfig, reportConfigFile } from './report-config.mjs'
-import { copyToClipboard, openBrowser, showUrlDialog, startWeb } from './web.mjs'
+import { copyToClipboard, openBrowser, showUrlDialog, startWeb, tokenFromUrl } from './web.mjs'
 import { copyToClipboardLinux, openBrowserLinux, showDialogLinux } from './notify-linux.mjs'
 
 const COMMANDS = ['menu', 'client', 'web', 'status', 'stop', 'restart', 'autostart', 'launcher']
@@ -299,7 +299,14 @@ export async function startTarget(target, ctx, {
       : ''
     await report({
       paths,
-      info: { target, port: switched.port ?? preferredPort, url: startedUrl, IP_addresses },
+      info: {
+        target,
+        port: switched.port ?? preferredPort,
+        url: startedUrl,
+        token: tokenFromUrl(startedUrl),
+        time: new Date().toISOString(),
+        IP_addresses,
+      },
       deps: { log: write, config: runtimeConfig },
     })
   } else {

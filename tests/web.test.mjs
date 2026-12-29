@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
   buildWebArgs, copyToClipboard, extractTokenUrl, showUrlDialog, spawnWebHost, waitForToken,
-  waitReady, startWeb, stopWeb,
+  waitReady, startWeb, stopWeb, tokenFromUrl,
 } from '../src/web.mjs'
 import { buildWebInvocation } from '../src/webinvoke.mjs'
 
@@ -29,6 +29,13 @@ test('buildWebArgs gives one trusted host per address and never --open', () => {
 test('extractTokenUrl finds the printed url and ignores unrelated lines', () => {
   assert.equal(extractTokenUrl('dsh web: http://127.0.0.1:3080/?token=abc123'), 'http://127.0.0.1:3080/?token=abc123')
   assert.equal(extractTokenUrl('nothing here'), null)
+})
+
+test('tokenFromUrl extracts the token and tolerates urls without one', () => {
+  assert.equal(tokenFromUrl('http://127.0.0.1:3080/?token=abc123'), 'abc123')
+  assert.equal(tokenFromUrl('http://127.0.0.1:3080/'), '')
+  assert.equal(tokenFromUrl(''), '')
+  assert.equal(tokenFromUrl('not a url'), '')
 })
 
 test('waitReady returns false after the deadline', async () => {
