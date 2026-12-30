@@ -212,6 +212,17 @@ window.__ModuleLoader__.load({
         settingsCacheDeleteFailed: "删除失败（{status}）",
         settingsCacheGone: "缓存已失效",
         settingsCacheMeta: "授权于 {createdAt} · 有效至 {expiresAt} · 有效期 {ttlMinutes} 分钟 · 剩余 {remaining}/{max} 次",
+        settingsTemporaryAuthorizations: "临时授权",
+        settingsTemporaryAuthorizationsEmpty: "暂无临时授权",
+        settingsTemporaryAuthorizationsRefresh: "刷新",
+        settingsTemporaryAuthorizationsLoading: "正在读取临时授权…",
+        settingsTemporaryAuthorizationsLoadError: "读取临时授权失败（{status}）",
+        settingsTemporaryAuthorizationsDelete: "删除",
+        settingsTemporaryAuthorizationsDeleteFailed: "删除失败（{status}）",
+        settingsTemporaryAuthorizationsGone: "临时授权已失效",
+        settingsTemporaryAuthorizationsMeta: "授权于 {createdAt} · 有效至 {expiresAt} · 有效期 {ttlMinutes} 分钟 · 剩余 {remaining}/{max} 次",
+        settingsTemporaryAuthorizationsLastUsed: "最后使用：{lastUsedAt}",
+        settingsTemporaryAuthorizationsUnused: "尚未使用",
         resultCached: "缓存命中",
         settingsTitle: "安全交互通道",
         settingsWhitelistToggle: "仅允许白名单中的进程发起请求",
@@ -384,6 +395,17 @@ window.__ModuleLoader__.load({
         settingsCacheDeleteFailed: "Delete failed ({status})",
         settingsCacheGone: "This cached answer is no longer valid",
         settingsCacheMeta: "Authorized {createdAt} · Expires {expiresAt} · TTL {ttlMinutes} min · {remaining}/{max} uses left",
+        settingsTemporaryAuthorizations: "Temporary authorizations",
+        settingsTemporaryAuthorizationsEmpty: "No temporary authorizations",
+        settingsTemporaryAuthorizationsRefresh: "Refresh",
+        settingsTemporaryAuthorizationsLoading: "Loading temporary authorizations…",
+        settingsTemporaryAuthorizationsLoadError: "Failed to load temporary authorizations ({status})",
+        settingsTemporaryAuthorizationsDelete: "Delete",
+        settingsTemporaryAuthorizationsDeleteFailed: "Delete failed ({status})",
+        settingsTemporaryAuthorizationsGone: "This temporary authorization has expired",
+        settingsTemporaryAuthorizationsMeta: "Authorized {createdAt} · Expires {expiresAt} · TTL {ttlMinutes} min · {remaining}/{max} uses left",
+        settingsTemporaryAuthorizationsLastUsed: "Last used: {lastUsedAt}",
+        settingsTemporaryAuthorizationsUnused: "Not used yet",
         resultCached: "Cache hit",
         settingsTitle: "Secure interaction channel",
         settingsWhitelistToggle: "Only allow requests from whitelisted processes",
@@ -1180,6 +1202,42 @@ window.__ModuleLoader__.load({
         setCacheNotice(failure);
         setCacheBusy("");
       };
+      const [authorizations, setAuthorizations] = useState([]);
+      const [authLoaded, setAuthLoaded] = useState(false);
+      const [authNotice, setAuthNotice] = useState("");
+      const [authBusy, setAuthBusy] = useState("");
+      const loadAuthorizations = async () => {
+        try {
+          const data = await channelApi("/temporary-authorizations");
+          setAuthorizations(Array.isArray(data.entries) ? data.entries : []);
+          setAuthLoaded(true);
+          setAuthNotice("");
+        } catch (error) {
+          setAuthLoaded(true);
+          setAuthNotice(channelStatusErrorText(error, "settingsTemporaryAuthorizationsLoadError"));
+        }
+      };
+      useEffect(() => { void loadAuthorizations(); }, []);
+      const removeAuthorization = async (id) => {
+        setAuthBusy(id);
+        let failure = "";
+        try {
+          await channelApi("/temporary-authorizations/delete", { method: "POST", body: { id } });
+        } catch (error) {
+          failure = error && error.status === 404
+            ? channelT("settingsTemporaryAuthorizationsGone")
+            : channelStatusErrorText(error, "settingsTemporaryAuthorizationsDeleteFailed");
+        }
+        try {
+          const data = await channelApi("/temporary-authorizations");
+          setAuthorizations(Array.isArray(data.entries) ? data.entries : []);
+          setAuthLoaded(true);
+        } catch (error) {
+          failure = failure || channelStatusErrorText(error, "settingsTemporaryAuthorizationsLoadError");
+        }
+        setAuthNotice(failure);
+        setAuthBusy("");
+      };
 
       if (!channelConfigCache && !channelConfigLoading) {
         channelConfigLoading = true;
@@ -1518,6 +1576,40 @@ window.__ModuleLoader__.load({
                     disabled: cacheBusy === entry.id,
                     onClick: () => void removeCacheEntryFromList(entry.id),
                   }, channelT("settingsCacheDelete"))));
+            }) : null),
+
+        h("div", { className: "dsh-settings-card" },
+          h("div", { className: "dsh-settings-card-head" },
+            h("h4", { className: "dsh-settings-card-title" }, channelT("settingsTemporaryAuthorizations")),
+            h("button", {
+              type: "button", className: "dsh-settings-button", style: { color: "inherit" },
+              onClick: () => void loadAuthorizations(),
+            }, channelT("settingsTemporaryAuthorizationsRefresh"))),
+          !authLoaded ? h("p", { className: "dsh-settings-help" }, channelT("settingsTemporaryAuthorizationsLoading")) : null,
+          authNotice !== "" ? h("p", { className: "dsh-settings-error", role: "alert" }, authNotice) : null,
+          authLoaded && authorizations.length === 0 && authNotice === ""
+            ? h("p", { className: "dsh-settings-help" }, channelT("settingsTemporaryAuthorizationsEmpty"))
+            : authLoaded ? authorizations.map((entry) => {
+              const sourceLine = channelT("settingsCallerLine", {
+                user: (entry.source && entry.source.user) || channelT("unknownUser"),
+                exe: (entry.source && entry.source.exe) || "",
+                commandLine: (entry.source && entry.source.commandLine) || "",
+              });
+              return h("div", { key: entry.id, className: "dsh-settings-entry" },
+                h("p", { className: "dsh-settings-help" }, sourceLine),
+                h("p", { className: "dsh-settings-help" }, channelT("settingsTemporaryAuthorizationsMeta", {
+                  createdAt: entry.createdAt || "", expiresAt: entry.expiresAt || "",
+                  ttlMinutes: entry.ttlMinutes ?? 0, remaining: entry.remainingUses ?? 0, max: entry.maxUses ?? 0,
+                })),
+                h("p", { className: "dsh-settings-help" }, entry.lastUsedAt
+                  ? channelT("settingsTemporaryAuthorizationsLastUsed", { lastUsedAt: entry.lastUsedAt })
+                  : channelT("settingsTemporaryAuthorizationsUnused")),
+                h("div", { className: "dsh-settings-actions" },
+                  h("button", {
+                    type: "button", className: "dsh-settings-button dsh-settings-button-danger",
+                    disabled: authBusy === entry.id,
+                    onClick: () => void removeAuthorization(entry.id),
+                  }, channelT("settingsTemporaryAuthorizationsDelete"))));
             }) : null));
     }
 

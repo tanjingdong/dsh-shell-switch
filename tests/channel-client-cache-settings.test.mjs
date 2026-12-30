@@ -161,6 +161,7 @@ test('设置页读取缓存列表、不显示值并删除条目', async () => {
     }
     if (url === '/dsh-tools/channel/config') return jsonResponse(200, { config: sampleConfig })
     if (url === '/dsh-tools/channel/recent') return jsonResponse(200, { recent: [] })
+    if (url === '/dsh-tools/channel/temporary-authorizations') return jsonResponse(200, { entries: [] })
     throw new Error(`unexpected url ${url}`)
   }
   const { tree, render, harness } = await mountCacheSettings(fetchImpl)
@@ -194,6 +195,7 @@ test('缓存列表读取失败显示本地化错误而不是空状态', async ()
     if (url === '/dsh-tools/channel/cache') return jsonResponse(403, { error: 'forbidden' })
     if (url === '/dsh-tools/channel/config') return jsonResponse(200, { config: sampleConfig })
     if (url === '/dsh-tools/channel/recent') return jsonResponse(200, { recent: [] })
+    if (url === '/dsh-tools/channel/temporary-authorizations') return jsonResponse(200, { entries: [] })
     throw new Error(`unexpected url ${url}`)
   }
   const { tree, harness } = await mountCacheSettings(fetchImpl)
@@ -219,6 +221,7 @@ test('删除返回 404 显示已失效并重新读取列表', async () => {
     }
     if (url === '/dsh-tools/channel/config') return jsonResponse(200, { config: sampleConfig })
     if (url === '/dsh-tools/channel/recent') return jsonResponse(200, { recent: [] })
+    if (url === '/dsh-tools/channel/temporary-authorizations') return jsonResponse(200, { entries: [] })
     throw new Error(`unexpected url ${url}`)
   }
   const { tree, render, harness } = await mountCacheSettings(fetchImpl)
@@ -247,9 +250,49 @@ test('最近请求将 cached 显示为 Cache hit', async () => {
         }],
       })
     }
+    if (url === '/dsh-tools/channel/temporary-authorizations') return jsonResponse(200, { entries: [] })
     throw new Error(`unexpected url ${url}`)
   }
   const { tree, harness } = await mountCacheSettings(fetchImpl)
   assert.ok(texts(tree).some((value) => value.includes('Cache hit')), JSON.stringify(texts(tree)))
+  harness.unmount()
+})
+
+test('设置页显示临时授权元数据并可删除', async () => {
+  let entries = [{
+    id: 't1', source: { user: 'u', exe: '/bin/tool', commandLine: '/bin/tool --prod' },
+    createdAt: '2026-12-30T00:00:00.000Z', expiresAt: '2026-12-30T00:15:00.000Z',
+    ttlMinutes: 15, maxUses: 50, remainingUses: 49, lastUsedAt: null,
+  }]
+  const calls = []
+  const fetchImpl = async (url, init = {}) => {
+    calls.push({ url, init })
+    if (url === '/dsh-tools/channel/temporary-authorizations') return jsonResponse(200, { entries })
+    if (url === '/dsh-tools/channel/temporary-authorizations/delete') {
+      const body = JSON.parse(init.body || '{}')
+      entries = entries.filter((entry) => entry.id !== body.id)
+      return jsonResponse(200, { ok: true })
+    }
+    if (url === '/dsh-tools/channel/config') return jsonResponse(200, { config: sampleConfig })
+    if (url === '/dsh-tools/channel/recent') return jsonResponse(200, { recent: [] })
+    if (url === '/dsh-tools/channel/cache') return jsonResponse(200, { entries: [] })
+    throw new Error(`unexpected url ${url}`)
+  }
+  let { tree, render, harness } = await mountCacheSettings(fetchImpl)
+  let words = texts(tree)
+  for (const expected of [
+    'Temporary authorizations', '/bin/tool --prod', '15 min', '49/50 uses left', 'Not used yet',
+  ]) {
+    assert.ok(words.some((value) => value.includes(expected)), `missing ${expected}: ${JSON.stringify(words)}`)
+  }
+  const deleteButton = findNode(tree, (node) => node.type === 'button' && texts(node).includes('Delete'))
+  assert.ok(deleteButton)
+  deleteButton.props.onClick()
+  for (let i = 0; i < 3; i++) {
+    await flush()
+    tree = render()
+  }
+  assert.equal(entries.length, 0)
+  assert.ok(texts(tree).some((value) => value.includes('No temporary authorizations')))
   harness.unmount()
 })
