@@ -1,29 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { canonicalSource } from './source.mjs'
 
 export const CACHE_KEY_VERSION = 1
-
-function normalizeUser(user, platform) {
-  const value = String(user ?? '')
-  return platform === 'win32' ? value.toLowerCase() : value
-}
-
-function normalizeExe(exe, platform) {
-  const value = String(exe ?? '')
-  return platform === 'win32' ? value.replaceAll('/', '\\').toLowerCase() : value
-}
-
-function canonicalSource(identity, platform) {
-  const args = platform === 'win32'
-    ? { kind: 'commandLine', value: String(identity.commandLine ?? '') }
-    : (Array.isArray(identity.argv) && identity.argv.length > 0
-        ? { kind: 'argv', value: identity.argv.map((part) => String(part)) }
-        : { kind: 'commandLine', value: String(identity.commandLine ?? '') })
-  return {
-    user: normalizeUser(identity.user, platform),
-    exe: normalizeExe(identity.exe, platform),
-    args,
-  }
-}
 
 function canonicalFields(fields) {
   return fields
