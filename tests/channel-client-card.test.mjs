@@ -704,6 +704,10 @@ test('未授权请求必须允许本次或临时授权才能提交', async () =>
   harness.begin()
   let tree = module.__channelTest.ChannelCard({ request, onDismiss: () => {} })
   harness.commit()
+  assert.ok(
+    texts(tree).some((word) => word.includes('Allow this request or grant a temporary authorization')),
+    `verified card must offer both choices: ${JSON.stringify(texts(tree))}`,
+  )
   let submit = findNode(tree, (node) => node.type === 'button' && node.props.type === 'submit')
   assert.equal(submit.props.disabled, true)
   assert.ok(findNode(tree, (node) => node.type === 'input' && node.props.name === 'channel-allow-once'))
@@ -824,4 +828,37 @@ test('未验证的未授权请求不显示临时授权和缓存选项', () => {
   assert.ok(findNode(tree, (node) => node.props.name === 'channel-allow-once'))
   assert.equal(findNode(tree, (node) => node.props.name === 'channel-temp-authorize'), null)
   assert.equal(findNode(tree, (node) => node.props.name === 'channel-cache'), null)
+})
+
+test('未验证的未授权卡片只提示允许本次且不出现临时授权文案', () => {
+  const cases = [
+    {
+      language: 'zh',
+      expected: '此调用方不在白名单中且未验证，只能选择“允许本次”。',
+      forbidden: '临时授权',
+    },
+    {
+      language: 'en',
+      expected: "This caller is not whitelisted and is unverified; only 'Allow this request once' is available.",
+      forbidden: 'temporary authorization',
+    },
+  ]
+  for (const { language, expected, forbidden } of cases) {
+    const module = moduleOf(
+      loadBundle(language === 'en' ? { navigator: { language: 'en-US' } } : {}),
+      statelessReact(),
+    )
+    const request = queuedRequest({
+      authorization: 'none', output: [],
+      caller: { pid: 1, ppid: 2, user: '', exe: '', verified: false },
+    })
+    const tree = module.__channelTest.ChannelCard({ request, onDismiss: () => {} })
+    const words = texts(tree)
+    assert.ok(words.includes(expected), `missing ${language} unverified hint: ${JSON.stringify(words)}`)
+    assert.ok(
+      !words.some((word) => word.toLowerCase().includes(forbidden)),
+      `${language} unverified card must not offer temporary authorization: ${JSON.stringify(words)}`,
+    )
+    assert.equal(findNode(tree, (node) => node.props.name === 'channel-temp-authorize'), null)
+  }
 })

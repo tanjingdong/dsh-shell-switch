@@ -281,6 +281,30 @@ test('安全交互通道设置支持英文文案', () => {
   )
 })
 
+test('白名单帮助文案说明卡片审批流程与关闭白名单后的授权范围', async () => {
+  const cases = [
+    {
+      language: 'zh',
+      expected: '白名单内的调用方请求会直接显示卡片，无需额外审批；不在白名单中的调用方请求也会显示卡片，提交前须勾选“允许本次”或“临时授权此调用方”。关闭白名单（即允许本机进程）后，任何调用方都无需勾选“允许本次”，但未验证的调用方仍不能使用临时授权或缓存。',
+    },
+    {
+      language: 'en',
+      expected: "Requests from whitelisted callers go straight to the card without extra approval. Requests from callers not in the whitelist also appear as cards; check 'Allow this request once' or 'Temporarily authorize this caller' before submitting. When the whitelist is disabled (which allows local processes), no caller needs 'Allow this request once', but unverified callers still cannot use temporary authorization or cache.",
+    },
+  ]
+  for (const { language, expected } of cases) {
+    const page = mountPage({
+      ...(language === 'en' ? { navigator: { language: 'en-US' } } : {}),
+      fetch: createFetch({ config: sampleConfig() }),
+    })
+    page.render()
+    await flush()
+    const tree = page.render()
+    const words = texts(tree)
+    assert.ok(words.includes(expected), `missing ${language} whitelist help: ${JSON.stringify(words)}`)
+  }
+})
+
 test('通道设置保存失败时显示本地化通用错误而不回显服务端中文', async () => {
   const config = sampleConfig()
   const calls = []
