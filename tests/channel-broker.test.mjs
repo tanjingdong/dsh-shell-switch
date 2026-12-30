@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createBroker } from '../src/channel/broker.mjs'
 import { createChannelCache, buildCacheKey } from '../src/channel/cache.mjs'
+import { createChannelAuthorizations } from '../src/channel/authorizations.mjs'
 
 const config = {
   whitelist: { enabled: true, entries: [{ id: 'e1', name: 'tool', exe: '/bin/tool', argsContains: '', enabled: true }] },
@@ -44,19 +45,28 @@ test('accept 入队并接受答案，结果只发给调用方，状态与审计�
   assert.equal(broker.answer('r1', { password: 'again' }).ok, false)
 })
 
-test('白名单拒绝、未验证身份和待处理上限给出明确结果', () => {
+test('白名单外请求进入队列，允许本次后可提交，待处理上限仍生效', () => {
   const audit = fakeAudit()
-  const broker = createBroker({ getConfig: () => config, audit, newId: () => 'r1' })
-  const deniedConnection = fakeConnection()
-  const denied = broker.accept({ identity: { ...identity, verified: false }, request, connection: deniedConnection })
-  assert.equal(denied.status, 'denied')
-  assert.deepEqual(deniedConnection.sent[0], { type: 'result', status: 'denied' })
-  assert.equal(audit.entries[0].blocked, true)
-  const first = fakeConnection()
-  assert.equal(broker.accept({ identity, request, connection: first }).ok, true)
-  const second = fakeConnection()
-  assert.equal(broker.accept({ identity, request, connection: second }).status, 'too-many-requests')
-  assert.deepEqual(second.sent[0], { type: 'result', status: 'too-many-requests' })
+  const outside = { ...identity, exe: '/bin/other', commandLine: '/bin/other' }
+  const broker = createBroker({
+    getConfig: () => config, audit, newId: (() => { let n = 0; return () => `r${++n}` })(),
+    doneRetentionMs: 20,
+  })
+  const firstConnection = fakeConnection()
+  const accepted = broker.accept({ identity: outside, request, connection: firstConnection })
+  assert.equal(accepted.ok, true)
+  assert.equal(firstConnection.sent[0].type, 'accepted')
+  assert.equal(broker.state().requests[0].authorization, 'none')
+  const missing = broker.answer('r1', { password: 'pw' })
+  assert.equal(missing.ok, false)
+  assert.match(missing.error, /允许本次|临时授权/)
+  assert.equal(broker.state().requests[0].status, 'queued')
+  assert.equal(broker.answer('r1', { password: 'pw' }, undefined, { allowOnce: true }).ok, true)
+  assert.equal(audit.entries.at(-1).outcome, 'submitted')
+  const second = broker.accept({ identity: outside, request, connection: fakeConnection() })
+  assert.equal(second.ok, true)
+  const third = broker.accept({ identity: outside, request, connection: fakeConnection() })
+  assert.equal(third.status, 'too-many-requests')
 })
 
 test('请求省略按钮标签时状态也不注入默认标签', () => {
@@ -204,17 +214,17 @@ test('未验证或无字段请求忽略 cache 选项', () => {
   const unverified = { ...identity, verified: false }
   const c1 = fakeConnection()
   const first = broker.accept({ identity: unverified, request, connection: c1 })
-  assert.equal(broker.answer(first.id, { password: 'pw' }, { ttlMinutes: 0, maxUses: 0 }).ok, true)
+  assert.equal(broker.answer(first.id, { password: 'pw' }, { ttlMinutes: 0, maxUses: 0 }, { allowOnce: true }).ok, true)
   assert.equal(cache.list().length, 0)
   const c2 = fakeConnection()
   const second = broker.accept({ identity, request: { ...request, fields: [] }, connection: c2 })
-  assert.equal(broker.answer(second.id, {}, { ttlMinutes: 0, maxUses: 0 }).ok, true)
+  assert.equal(broker.answer(second.id, {}, { ttlMinutes: 0, maxUses: 0 }, { allowOnce: true }).ok, true)
   assert.equal(cache.list().length, 0)
   cache.dispose()
   broker.dispose()
 })
 
-test('白名单拒绝时不查也不消耗缓存', () => {
+test('未授权请求不命中也不消耗缓存', () => {
   const cache = createChannelCache()
   const key = buildCacheKey({ identity, description: request.description, fields: request.fields })
   cache.store({
@@ -229,11 +239,146 @@ test('白名单拒绝时不查也不消耗缓存', () => {
   const deniedConfig = { ...config, whitelist: { enabled: true, entries: [] } }
   const broker = createBroker({ getConfig: () => deniedConfig, cache, newId: () => 'r1' })
   const connection = fakeConnection()
-  const denied = broker.accept({ identity, request, connection })
-  assert.equal(denied.status, 'denied')
+  const accepted = broker.accept({ identity, request, connection })
+  assert.equal(accepted.ok, true)
+  assert.equal(broker.state().requests[0].authorization, 'none')
   assert.equal(cache.list()[0].remainingUses, 1)
-  assert.equal(JSON.stringify(connection.sent).includes('cached'), false)
+  assert.equal(connection.sent.some((message) => message.status === 'cached'), false)
   cache.dispose()
+  broker.dispose()
+})
+
+test('临时授权初始不扣次数，后续请求跳过允许本次并扣次数', () => {
+  const outside = { ...identity, exe: '/bin/other', commandLine: '/bin/other' }
+  const authorizations = createChannelAuthorizations({
+    platform: 'linux', now: () => 0,
+    newId: (() => { let n = 0; return () => `a${++n}` })(),
+    setTimeoutFn: () => ({ unref() {} }), clearTimeoutFn: () => {},
+  })
+  const broker = createBroker({
+    getConfig: () => config, authorizations,
+    newId: (() => { let n = 0; return () => `r${++n}` })(),
+  })
+  const first = fakeConnection()
+  const accepted = broker.accept({ identity: outside, request, connection: first })
+  assert.equal(broker.answer(accepted.id, { password: 'pw' }, undefined, {
+    authorize: { ttlMinutes: 15, maxUses: 2 },
+  }).ok, true)
+  assert.equal(authorizations.list()[0].remainingUses, 2)
+  const secondConnection = fakeConnection()
+  const second = broker.accept({ identity: outside, request, connection: secondConnection })
+  assert.equal(second.ok, true)
+  assert.equal(broker.state().requests.find((entry) => entry.id === second.id).authorization, 'temporary')
+  assert.equal(authorizations.list()[0].remainingUses, 1)
+  assert.equal(broker.answer(second.id, { password: 'pw' }).ok, true)
+  broker.dispose()
+})
+
+test('缓存命中要求已授权，并同时消耗授权和缓存次数', () => {
+  const outside = { ...identity, exe: '/bin/other', commandLine: '/bin/other' }
+  const cache = createChannelCache({ newId: (() => { let n = 0; return () => `c${++n}` })() })
+  const authorizations = createChannelAuthorizations({
+    platform: 'linux', now: () => 0,
+    newId: (() => { let n = 0; return () => `a${++n}` })(),
+    setTimeoutFn: () => ({ unref() {} }), clearTimeoutFn: () => {},
+  })
+  const broker = createBroker({
+    getConfig: () => config, cache, authorizations,
+    newId: (() => { let n = 0; return () => `r${++n}` })(),
+  })
+  const first = fakeConnection()
+  const accepted = broker.accept({ identity: outside, request, connection: first })
+  assert.equal(broker.answer(accepted.id, { password: 'pw' }, { ttlMinutes: 15, maxUses: 3 }, {
+    authorize: { ttlMinutes: 15, maxUses: 2 },
+  }).ok, true)
+  assert.equal(cache.list()[0].remainingUses, 3)
+  assert.equal(authorizations.list()[0].remainingUses, 2)
+  const secondConnection = fakeConnection()
+  const second = broker.accept({ identity: outside, request, connection: secondConnection })
+  assert.equal(second.cached, true)
+  assert.equal(cache.list()[0].remainingUses, 2)
+  assert.equal(authorizations.list()[0].remainingUses, 1)
+  assert.deepEqual(secondConnection.sent[0], {
+    type: 'result', status: 'cached', values: { password: 'pw' },
+  })
+  broker.dispose()
+})
+
+test('只缓存输入不能绕过授权要求', () => {
+  const outside = { ...identity, exe: '/bin/other', commandLine: '/bin/other' }
+  const cache = createChannelCache()
+  const authorizations = createChannelAuthorizations({
+    platform: 'linux', now: () => 0,
+    newId: (() => { let n = 0; return () => `a${++n}` })(),
+    setTimeoutFn: () => ({ unref() {} }), clearTimeoutFn: () => {},
+  })
+  const broker = createBroker({
+    getConfig: () => config, cache, authorizations,
+    newId: (() => { let n = 0; return () => `r${++n}` })(),
+  })
+  const first = fakeConnection()
+  const accepted = broker.accept({ identity: outside, request, connection: first })
+  assert.equal(broker.answer(accepted.id, { password: 'pw' }, { ttlMinutes: 15, maxUses: 3 }, {
+    allowOnce: true,
+  }).ok, true)
+  assert.equal(cache.list()[0].remainingUses, 3)
+  const second = broker.accept({ identity: outside, request, connection: fakeConnection() })
+  assert.equal(second.ok, true)
+  assert.equal(broker.state().requests.find((entry) => entry.id === second.id).authorization, 'none')
+  assert.equal(cache.list()[0].remainingUses, 3)
+  broker.dispose()
+})
+
+test('未验证调用方不能建立临时授权，但可以允许本次', () => {
+  const unverified = { ...identity, verified: false }
+  const broker = createBroker({ getConfig: () => config, newId: () => 'r1' })
+  const connection = fakeConnection()
+  const accepted = broker.accept({ identity: unverified, request, connection })
+  assert.equal(accepted.ok, true)
+  assert.equal(broker.answer(accepted.id, { password: 'pw' }, undefined, {
+    authorize: { ttlMinutes: 15, maxUses: 2 },
+  }).ok, false)
+  assert.equal(broker.state().requests[0].status, 'queued')
+  assert.equal(broker.answer(accepted.id, { password: 'pw' }, undefined, { allowOnce: true }).ok, true)
+  broker.dispose()
+})
+
+test('待处理队列已满时不消耗临时授权次数', () => {
+  const outside = { ...identity, exe: '/bin/other', commandLine: '/bin/other' }
+  const authorizations = createChannelAuthorizations({
+    platform: 'linux', now: () => 0,
+    newId: (() => { let n = 0; return () => `a${++n}` })(),
+    setTimeoutFn: () => ({ unref() {} }), clearTimeoutFn: () => {},
+  })
+  authorizations.grant({ identity: outside, ttlMinutes: 15, maxUses: 2 })
+  const broker = createBroker({ getConfig: () => config, authorizations, newId: () => 'r1' })
+  assert.equal(broker.accept({ identity, request, connection: fakeConnection() }).ok, true)
+  const blocked = broker.accept({ identity: outside, request, connection: fakeConnection() })
+  assert.equal(blocked.status, 'too-many-requests')
+  assert.equal(authorizations.list()[0].remainingUses, 2)
+  broker.dispose()
+})
+
+test('临时授权写入失败时回滚本次缓存', () => {
+  const outside = { ...identity, exe: '/bin/other', commandLine: '/bin/other' }
+  const cache = createChannelCache()
+  const authorizations = {
+    match: () => false,
+    consume: () => ({ hit: false }),
+    grant: () => { throw new Error('boom') },
+    remove: () => false,
+    dispose: () => {},
+  }
+  const broker = createBroker({
+    getConfig: () => config, cache, authorizations, newId: () => 'r1',
+  })
+  const accepted = broker.accept({ identity: outside, request, connection: fakeConnection() })
+  const result = broker.answer(accepted.id, { password: 'pw' }, { ttlMinutes: 15, maxUses: 3 }, {
+    authorize: { ttlMinutes: 15, maxUses: 2 },
+  })
+  assert.equal(result.ok, false)
+  assert.equal(cache.list().length, 0)
+  assert.equal(broker.state().requests[0].status, 'queued')
   broker.dispose()
 })
 

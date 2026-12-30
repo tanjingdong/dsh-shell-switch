@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto'
 import os from 'node:os'
 import { buildCacheKey } from './cache.mjs'
 import { matchesWhitelist } from './config.mjs'
-import { validateCacheOption, validateValues } from './schema.mjs'
+import { validateAuthorizationOption, validateCacheOption, validateValues } from './schema.mjs'
 
 export function createBroker({
-  getConfig, audit = null, cache = null, now = () => Date.now(), newId = () => randomUUID(),
+  getConfig, audit = null, cache = null, authorizations = null,
+  now = () => Date.now(), newId = () => randomUUID(),
   setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout, doneRetentionMs = 15000,
 } = {}) {
   const entries = new Map()
@@ -42,6 +43,7 @@ export function createBroker({
       fields: entry.request.fields.map((field) => ({ ...field })),
       output: entry.outputs.map((block) => ({ ...block })),
       progress: entry.progress ? { ...entry.progress } : null,
+      authorization: entry.authorization,
       host: os.hostname(),
       caller: callerOf(entry.identity),
       createdAt: iso(entry.createdAt), expiresAt: iso(entry.expiresAt),
@@ -70,17 +72,16 @@ export function createBroker({
     const config = getConfig()
     const id = newId()
     const createdAt = now()
-    if (!matchesWhitelist(config, identity)) {
-      auditEntry(id, request, identity, 'denied', true, 0)
-      try { connection.send({ type: 'result', status: 'denied' }); connection.close() } catch { /* 已断开 */ }
-      return { ok: false, status: 'denied' }
-    }
-    const cacheKey = cache && identity?.verified === true
+    const authorization = matchesWhitelist(config, identity)
+      ? 'whitelist'
+      : (authorizations?.match(identity) ? 'temporary' : 'none')
+    const cacheKey = cache && identity?.verified === true && authorization !== 'none'
       ? buildCacheKey({ identity, description: request.description, fields: request.fields })
       : null
     if (cacheKey) {
       const hit = cache.consume(cacheKey)
       if (hit.hit) {
+        if (authorization === 'temporary') authorizations.consume(identity)
         auditEntry(id, request, identity, 'cached', false, 0)
         try { connection.send({ type: 'result', status: 'cached', values: hit.values }) } catch { /* 已断开 */ }
         try { connection.close() } catch { /* 已断开 */ }
@@ -93,8 +94,9 @@ export function createBroker({
       try { connection.send({ type: 'result', status: 'too-many-requests' }); connection.close() } catch { /* 已断开 */ }
       return { ok: false, status: 'too-many-requests' }
     }
+    if (authorization === 'temporary') authorizations.consume(identity)
     const entry = {
-      id, identity, request, connection, status: 'queued', cacheKey,
+      id, identity, request, connection, status: 'queued', cacheKey, authorization,
       outputs: request.output.map((block) => ({ ...block })), progress: null,
       createdAt, expiresAt: createdAt + request.timeoutMs, finished: false,
       timer: null, cleanupTimer: null,
@@ -105,17 +107,39 @@ export function createBroker({
     try { connection.send({ type: 'accepted', requestId: id, expiresAt: iso(entry.expiresAt) }) } catch { /* 已断开 */ }
     return { ok: true, id }
   }
-  function answer(id, rawValues, cacheOption) {
+  function answer(id, rawValues, cacheOption, decision = {}) {
     const entry = entries.get(id)
     if (!entry) return { ok: false, error: '请求不存在或已结束' }
     if (entry.finished) return { ok: false, error: '请求已结束' }
     const checked = validateValues(entry.request, rawValues)
     if (!checked.ok) return { ok: false, error: checked.error }
+    const choice = decision && typeof decision === 'object' ? decision : {}
+    let authorize = null
+    if (entry.authorization === 'none') {
+      if (choice.allowOnce !== undefined && typeof choice.allowOnce !== 'boolean') {
+        return { ok: false, error: 'allowOnce 必须是布尔值' }
+      }
+      if (choice.allowOnce !== true && choice.authorize === undefined) {
+        return { ok: false, error: '需要允许本次或临时授权' }
+      }
+      if (choice.authorize !== undefined) {
+        if (entry.identity?.verified !== true) return { ok: false, error: '未验证的调用方不能建立临时授权' }
+        if (!authorizations) return { ok: false, error: '临时授权不可用' }
+        const checkedAuth = validateAuthorizationOption(choice.authorize)
+        if (!checkedAuth.ok) return { ok: false, error: checkedAuth.error }
+        authorize = checkedAuth.authorization
+      }
+    }
     const canCache = Boolean(cache) && entry.identity?.verified === true
       && entry.request.fields.length > 0 && cacheOption !== undefined
+    let cacheValue = null
     if (canCache) {
       const option = validateCacheOption(cacheOption)
       if (!option.ok) return { ok: false, error: option.error }
+      cacheValue = option.cache
+    }
+    let cacheId = null
+    if (cacheValue) {
       try {
         const key = entry.cacheKey ?? buildCacheKey({
           identity: entry.identity,
@@ -123,17 +147,31 @@ export function createBroker({
           fields: entry.request.fields,
         })
         if (!key) return { ok: false, error: '缓存键无效' }
-        cache.store({
+        const stored = cache.store({
           key,
           source: cacheSourceOf(entry.identity),
           description: entry.request.description,
           displayFields: cacheDisplayFieldsOf(entry.request.fields),
           values: checked.values,
-          ttlMinutes: option.cache.ttlMinutes,
-          maxUses: option.cache.maxUses,
+          ttlMinutes: cacheValue.ttlMinutes,
+          maxUses: cacheValue.maxUses,
         })
+        cacheId = stored?.id ?? null
       } catch {
         return { ok: false, error: '缓存创建失败' }
+      }
+    }
+    if (authorize) {
+      try {
+        const granted = authorizations.grant({
+          identity: entry.identity,
+          ttlMinutes: authorize.ttlMinutes,
+          maxUses: authorize.maxUses,
+        })
+        if (!granted) throw new Error('grant-failed')
+      } catch {
+        if (cacheId) cache.remove(cacheId)
+        return { ok: false, error: '临时授权创建失败' }
       }
     }
     finish(entry, 'submitted', checked.values)

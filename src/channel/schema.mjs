@@ -243,17 +243,31 @@ export function validateValues(request, rawValues) {
   return { ok: true, values }
 }
 
-export function validateCacheOption(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail('cache 选项必须是对象')
+function validateReuseOption(raw, name) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail(`${name} 选项必须是对象`)
   const allowed = new Set(['ttlMinutes', 'maxUses'])
-  for (const key of Object.keys(raw)) if (!allowed.has(key)) return fail('cache 选项含未知属性')
+  for (const key of Object.keys(raw)) if (!allowed.has(key)) return fail(`${name} 选项含未知属性`)
   if (!Number.isInteger(raw.ttlMinutes) || raw.ttlMinutes < 1 || raw.ttlMinutes > 1440) {
     return fail('ttlMinutes 必须是 1..1440 的整数')
   }
   if (!Number.isInteger(raw.maxUses) || raw.maxUses < 1 || raw.maxUses > 200) {
     return fail('maxUses 必须是 1..200 的整数')
   }
-  return { ok: true, cache: { ttlMinutes: raw.ttlMinutes, maxUses: raw.maxUses } }
+  return { ok: true, ttlMinutes: raw.ttlMinutes, maxUses: raw.maxUses }
+}
+
+export function validateCacheOption(raw) {
+  const checked = validateReuseOption(raw, 'cache')
+  return checked.ok
+    ? { ok: true, cache: { ttlMinutes: checked.ttlMinutes, maxUses: checked.maxUses } }
+    : checked
+}
+
+export function validateAuthorizationOption(raw) {
+  const checked = validateReuseOption(raw, 'authorize')
+  return checked.ok
+    ? { ok: true, authorization: { ttlMinutes: checked.ttlMinutes, maxUses: checked.maxUses } }
+    : checked
 }
 
 export function validateOutputBlock(block) {

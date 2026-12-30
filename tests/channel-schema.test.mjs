@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { validateRequestShape, validateValues, validateOutputBlock, validateProgress, validateCacheOption } from '../src/channel/schema.mjs'
+import { validateRequestShape, validateValues, validateOutputBlock, validateProgress, validateCacheOption, validateAuthorizationOption } from '../src/channel/schema.mjs'
 
 const base = {
   type: 'request', version: 1, title: '连接主机',
@@ -157,5 +157,18 @@ test('cache 选项只接受 1..1440 分钟与 1..200 次整数', () => {
     { ttlMinutes: 15, maxUses: 50, extra: true },
   ]) {
     assert.equal(validateCacheOption(bad).ok, false, JSON.stringify(bad))
+  }
+})
+
+test('authorize 选项与 cache 选项使用相同的范围和属性限制', () => {
+  assert.deepEqual(validateAuthorizationOption({ ttlMinutes: 15, maxUses: 50 }), {
+    ok: true, authorization: { ttlMinutes: 15, maxUses: 50 },
+  })
+  for (const raw of [
+    null, [], {}, { ttlMinutes: 0, maxUses: 50 }, { ttlMinutes: 1441, maxUses: 50 },
+    { ttlMinutes: 15, maxUses: 0 }, { ttlMinutes: 15, maxUses: 201 },
+    { ttlMinutes: 15, maxUses: 50, extra: true }, { ttlMinutes: 1.5, maxUses: 50 },
+  ]) {
+    assert.equal(validateAuthorizationOption(raw).ok, false, JSON.stringify(raw))
   }
 })
