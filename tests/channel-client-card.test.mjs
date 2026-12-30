@@ -128,6 +128,7 @@ function queuedRequest(overrides = {}) {
     output: [{ kind: 'text', text: 'ready' }],
     host: 'h',
     caller: { pid: 1, ppid: 2, user: '', exe: '', verified: false },
+    authorization: 'whitelist',
     remainingMs: 5000,
     ...overrides,
   }
@@ -595,6 +596,12 @@ test('channelCacheOption 校验范围并构造缓存答案体', () => {
     plain(channelAnswerBody('r1', fields, { host: 'db' }, { ttlMinutes: 15, maxUses: 50 })),
     { id: 'r1', values: { host: 'db' }, cache: { ttlMinutes: 15, maxUses: 50 } },
   )
+  assert.deepEqual(
+    plain(channelAnswerBody('r1', fields, { host: 'db' }, null, {
+      allowOnce: true, authorize: { ttlMinutes: 15, maxUses: 50 },
+    })),
+    { id: 'r1', values: { host: 'db' }, allowOnce: true, authorize: { ttlMinutes: 15, maxUses: 50 } },
+  )
   assert.equal('cache' in channelAnswerBody('r1', [], {}, null), false)
 })
 
@@ -677,4 +684,144 @@ test('勾选缓存并提交时 /answer 携带 cache 选项', async () => {
   const body = JSON.parse(answer.init.body)
   assert.deepEqual(body, { id: 'r1', values: { host: 'db' }, cache: { ttlMinutes: 15, maxUses: 50 } })
   harness.unmount()
+})
+
+test('未授权请求必须允许本次或临时授权才能提交', async () => {
+  const calls = []
+  const harness = createReactHarness()
+  const module = moduleOf(loadBundle({
+    navigator: { language: 'en-US' },
+    fetch: async (url, init = {}) => {
+      calls.push({ url, init })
+      return jsonResponse(200, { ok: true })
+    },
+  }), harness.react)
+  const request = queuedRequest({
+    authorization: 'none', output: [],
+    fields: [{ name: 'host', type: 'text', label: 'Host', required: true }],
+    caller: { pid: 1, ppid: 2, user: 'u', exe: '/bin/tool', verified: true },
+  })
+  harness.begin()
+  let tree = module.__channelTest.ChannelCard({ request, onDismiss: () => {} })
+  harness.commit()
+  let submit = findNode(tree, (node) => node.type === 'button' && node.props.type === 'submit')
+  assert.equal(submit.props.disabled, true)
+  assert.ok(findNode(tree, (node) => node.type === 'input' && node.props.name === 'channel-allow-once'))
+  assert.ok(findNode(tree, (node) => node.type === 'input' && node.props.name === 'channel-temp-authorize'))
+  assert.ok(findNode(tree, (node) => node.type === 'input' && node.props.name === 'channel-cache'))
+  findNode(tree, (node) => node.type === 'input' && node.props.name === 'channel-allow-once')
+    .props.onChange({ target: { checked: true } })
+  harness.begin()
+  tree = module.__channelTest.ChannelCard({ request, onDismiss: () => {} })
+  harness.commit()
+  findNode(tree, (node) => node.type === 'input' && node.props.name === 'host')
+    .props.onChange({ target: { value: 'db' } })
+  harness.begin()
+  tree = module.__channelTest.ChannelCard({ request, onDismiss: () => {} })
+  harness.commit()
+  submit = findNode(tree, (node) => node.type === 'button' && node.props.type === 'submit')
+  assert.equal(submit.props.disabled, false)
+  findNode(tree, (node) => node.type === 'form').props.onSubmit({ preventDefault() {} })
+  await flush()
+  const answer = calls.find((call) => call.url === '/dsh-tools/channel/answer')
+  assert.deepEqual(JSON.parse(answer.init.body), { id: 'r1', values: { host: 'db' }, allowOnce: true })
+  harness.unmount()
+})
+
+test('临时授权和缓存共用一组参数并分别发送', async () => {
+  const calls = []
+  const harness = createReactHarness()
+  const module = moduleOf(loadBundle({
+    navigator: { language: 'en-US' },
+    fetch: async (url, init = {}) => {
+      calls.push({ url, init })
+      return jsonResponse(200, { ok: true })
+    },
+  }), harness.react)
+  const request = queuedRequest({
+    authorization: 'none', output: [],
+    fields: [{ name: 'host', type: 'text', label: 'Host', required: true }],
+    caller: { pid: 1, ppid: 2, user: 'u', exe: '/bin/tool', verified: true },
+  })
+  harness.begin()
+  let tree = module.__channelTest.ChannelCard({ request, onDismiss: () => {} })
+  harness.commit()
+  findNode(tree, (node) => node.props.name === 'channel-temp-authorize')
+    .props.onChange({ target: { checked: true } })
+  harness.begin()
+  tree = module.__channelTest.ChannelCard({ request, onDismiss: () => {} })
+  harness.commit()
+  findNode(tree, (node) => node.props.name === 'channel-cache')
+    .props.onChange({ target: { checked: true } })
+  harness.begin()
+  tree = module.__channelTest.ChannelCard({ request, onDismiss: () => {} })
+  harness.commit()
+  const words = texts(tree)
+  assert.equal(words.filter((word) => word.includes('Reuse window')).length, 1)
+  findNode(tree, (node) => node.type === 'input' && node.props.name === 'host')
+    .props.onChange({ target: { value: 'db' } })
+  harness.begin()
+  tree = module.__channelTest.ChannelCard({ request, onDismiss: () => {} })
+  harness.commit()
+  findNode(tree, (node) => node.type === 'form').props.onSubmit({ preventDefault() {} })
+  await flush()
+  const body = JSON.parse(calls.find((call) => call.url === '/dsh-tools/channel/answer').init.body)
+  assert.deepEqual(body, {
+    id: 'r1', values: { host: 'db' },
+    authorize: { ttlMinutes: 15, maxUses: 50 },
+    cache: { ttlMinutes: 15, maxUses: 50 },
+  })
+  harness.unmount()
+})
+
+test('只勾缓存时未授权请求仍需允许本次', async () => {
+  const calls = []
+  const harness = createReactHarness()
+  const module = moduleOf(loadBundle({
+    navigator: { language: 'en-US' },
+    fetch: async (url, init = {}) => { calls.push({ url, init }); return jsonResponse(200, { ok: true }) },
+  }), harness.react)
+  const request = queuedRequest({
+    authorization: 'none', output: [],
+    fields: [{ name: 'host', type: 'text', label: 'Host', required: true }],
+    caller: { pid: 1, ppid: 2, user: 'u', exe: '/bin/tool', verified: true },
+  })
+  harness.begin()
+  let tree = module.__channelTest.ChannelCard({ request, onDismiss: () => {} })
+  harness.commit()
+  findNode(tree, (node) => node.props.name === 'channel-cache')
+    .props.onChange({ target: { checked: true } })
+  harness.begin()
+  tree = module.__channelTest.ChannelCard({ request, onDismiss: () => {} })
+  harness.commit()
+  assert.equal(findNode(tree, (node) => node.type === 'button' && node.props.type === 'submit').props.disabled, true)
+  findNode(tree, (node) => node.props.name === 'channel-allow-once')
+    .props.onChange({ target: { checked: true } })
+  harness.begin()
+  tree = module.__channelTest.ChannelCard({ request, onDismiss: () => {} })
+  harness.commit()
+  findNode(tree, (node) => node.type === 'input' && node.props.name === 'host')
+    .props.onChange({ target: { value: 'db' } })
+  harness.begin()
+  tree = module.__channelTest.ChannelCard({ request, onDismiss: () => {} })
+  harness.commit()
+  findNode(tree, (node) => node.type === 'form').props.onSubmit({ preventDefault() {} })
+  await flush()
+  const body = JSON.parse(calls.find((call) => call.url === '/dsh-tools/channel/answer').init.body)
+  assert.equal(body.allowOnce, true)
+  assert.deepEqual(body.cache, { ttlMinutes: 15, maxUses: 50 })
+  assert.equal('authorize' in body, false)
+  harness.unmount()
+})
+
+test('未验证的未授权请求不显示临时授权和缓存选项', () => {
+  const module = moduleOf(loadBundle({ navigator: { language: 'en-US' } }), statelessReact())
+  const request = queuedRequest({
+    authorization: 'none', output: [],
+    caller: { pid: 1, ppid: 2, user: '', exe: '', verified: false },
+  })
+  const tree = module.__channelTest.ChannelCard({ request, onDismiss: () => {} })
+  assert.ok(findNode(tree, (node) => node.props.name === 'channel-allow-once'))
+  assert.equal(findNode(tree, (node) => node.props.name === 'channel-temp-authorize'), null)
+  assert.equal(findNode(tree, (node) => node.props.name === 'channel-cache'), null)
 })

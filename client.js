@@ -193,6 +193,16 @@ window.__ModuleLoader__.load({
         cacheMaxUsesLabel: "最大复用次数（1–200）",
         cacheTtlInvalid: "复用时限必须是 1–1440 的整数",
         cacheMaxUsesInvalid: "最大复用次数必须是 1–200 的整数",
+        authorizationWhitelist: "白名单",
+        authorizationTemporary: "临时授权",
+        authorizationNone: "未授权",
+        authorizationState: "授权状态：{state}",
+        authorizationNeeded: "此调用方不在白名单中，请选择允许本次或临时授权。",
+        allowOnceLabel: "允许本次",
+        allowOnceHelp: "仅允许本次请求，不建立后续授权。",
+        authorizeCallerLabel: "临时授权此调用方",
+        authorizeCallerHelp: "在有效期内，同一调用方的后续请求不再需要“允许本次”，但仍会弹出卡片，除非命中缓存。",
+        cacheRequiresAuthorization: "缓存输入不会绕过授权；后续命中缓存仍要求调用方在白名单或临时授权中。",
         settingsCache: "缓存答复",
         settingsCacheEmpty: "暂无缓存",
         settingsCacheRefresh: "刷新",
@@ -355,6 +365,16 @@ window.__ModuleLoader__.load({
         cacheMaxUsesLabel: "Max reuses (1–200)",
         cacheTtlInvalid: "Reuse window must be an integer from 1 to 1440",
         cacheMaxUsesInvalid: "Max reuses must be an integer from 1 to 200",
+        authorizationWhitelist: "Whitelisted",
+        authorizationTemporary: "Temporary authorization",
+        authorizationNone: "Not authorized",
+        authorizationState: "Authorization: {state}",
+        authorizationNeeded: "This caller is not whitelisted. Allow this request or grant a temporary authorization.",
+        allowOnceLabel: "Allow this request once",
+        allowOnceHelp: "Allows this request only; no future authorization is created.",
+        authorizeCallerLabel: "Temporarily authorize this caller",
+        authorizeCallerHelp: "Until it expires, later requests from this caller skip 'Allow this request once' but still show a card unless the input cache hits.",
+        cacheRequiresAuthorization: "Caching input does not bypass authorization; a cache hit still requires the caller to be whitelisted or temporarily authorized.",
         settingsCache: "Cached answers",
         settingsCacheEmpty: "No cached answers",
         settingsCacheRefresh: "Refresh",
@@ -546,22 +566,37 @@ window.__ModuleLoader__.load({
       return payload;
     }
 
-    function channelCacheOption(cacheEnabled, ttlValue, maxUsesValue) {
-      if (!cacheEnabled) return { error: "", cache: null };
+    function channelReuseLimits(ttlValue, maxUsesValue) {
       const ttlMinutes = Number(ttlValue);
       if (!Number.isInteger(ttlMinutes) || ttlMinutes < 1 || ttlMinutes > 1440) {
-        return { error: channelT("cacheTtlInvalid"), cache: null };
+        return { error: channelT("cacheTtlInvalid"), ttlMinutes: null, maxUses: null };
       }
       const maxUses = Number(maxUsesValue);
       if (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 200) {
-        return { error: channelT("cacheMaxUsesInvalid"), cache: null };
+        return { error: channelT("cacheMaxUsesInvalid"), ttlMinutes: null, maxUses: null };
       }
-      return { error: "", cache: { ttlMinutes, maxUses } };
+      return { error: "", ttlMinutes, maxUses };
     }
 
-    function channelAnswerBody(id, fields, values, cache) {
+    function channelCacheOption(cacheEnabled, ttlValue, maxUsesValue) {
+      if (!cacheEnabled) return { error: "", cache: null };
+      const limits = channelReuseLimits(ttlValue, maxUsesValue);
+      if (limits.error) return { error: limits.error, cache: null };
+      return { error: "", cache: { ttlMinutes: limits.ttlMinutes, maxUses: limits.maxUses } };
+    }
+
+    function channelAuthorizationOption(authorizeEnabled, ttlValue, maxUsesValue) {
+      if (!authorizeEnabled) return { error: "", authorize: null };
+      const limits = channelReuseLimits(ttlValue, maxUsesValue);
+      if (limits.error) return { error: limits.error, authorize: null };
+      return { error: "", authorize: { ttlMinutes: limits.ttlMinutes, maxUses: limits.maxUses } };
+    }
+
+    function channelAnswerBody(id, fields, values, cache, decision = {}) {
       const body = { id, values: channelAnswerPayload(fields, values) };
       if (cache) body.cache = cache;
+      if (decision.allowOnce === true) body.allowOnce = true;
+      if (decision.authorize) body.authorize = decision.authorize;
       return body;
     }
 
@@ -706,10 +741,17 @@ window.__ModuleLoader__.load({
       const [cacheEnabled, setCacheEnabled] = useState(false);
       const [cacheTtl, setCacheTtl] = useState("15");
       const [cacheMaxUses, setCacheMaxUses] = useState("50");
+      const [allowOnce, setAllowOnce] = useState(false);
+      const [authorizeCaller, setAuthorizeCaller] = useState(false);
       const caller = request.caller || {};
       const finished = request.status !== "queued";
       const fields = request.fields || [];
       const cacheEligible = fields.length > 0 && caller.verified === true;
+      const authorization = request.authorization || "whitelist";
+      const needsAuthorization = authorization === "none";
+      const canTemporaryAuthorize = needsAuthorization && caller.verified === true;
+      const showReuseLimits = cacheEnabled || (canTemporaryAuthorize && authorizeCaller);
+      const submitBlocked = busy || (needsAuthorization && !allowOnce && !authorizeCaller);
       const setValue = (name, value) => setValues((current) => ({ ...current, [name]: value }));
       const setFormError = (error) => setErrors({ _form: channelErrorText(error) });
       const remaining = !finished && request.remainingMs !== undefined
@@ -726,20 +768,26 @@ window.__ModuleLoader__.load({
 
       const submit = async () => {
         if (finished || busy) return;
+        if (needsAuthorization && !allowOnce && !authorizeCaller) return;
         const nextErrors = {};
         for (const field of fields) {
           const message = channelFieldError(field, values[field.name]);
           if (message) nextErrors[field.name] = message;
         }
-        const cacheOption = cacheEligible && cacheEnabled
-          ? channelCacheOption(true, cacheTtl, cacheMaxUses)
-          : { error: "", cache: null };
-        if (cacheOption.error) nextErrors._cache = cacheOption.error;
+        const limits = showReuseLimits ? channelReuseLimits(cacheTtl, cacheMaxUses) : { error: "", ttlMinutes: null, maxUses: null };
+        if (limits.error) nextErrors._reuse = limits.error;
+        const cacheOption = cacheEligible && cacheEnabled && !limits.error
+          ? { ttlMinutes: limits.ttlMinutes, maxUses: limits.maxUses } : null;
+        const authorizeOption = canTemporaryAuthorize && authorizeCaller && !limits.error
+          ? { ttlMinutes: limits.ttlMinutes, maxUses: limits.maxUses } : null;
         if (Object.keys(nextErrors).length > 0) { setErrors(nextErrors); return; }
         setBusy(true);
         setErrors({});
         try {
-          const body = channelAnswerBody(request.id, fields, values, cacheOption.cache);
+          const body = channelAnswerBody(request.id, fields, values, cacheOption, {
+            allowOnce: needsAuthorization && allowOnce,
+            authorize: authorizeOption,
+          });
           await channelApi("/answer", { method: "POST", body });
         } catch (error) {
           setFormError(error);
@@ -871,15 +919,28 @@ window.__ModuleLoader__.load({
         onSubmit: (event) => { event.preventDefault(); void submit(); },
       },
         fields.map(renderField),
-        cacheEligible ? h("div", { className: "dsh-channel-field" },
-          h("label", { style: { display: "flex", alignItems: "center", gap: 8 } },
+        (needsAuthorization || canTemporaryAuthorize || cacheEligible) ? h("div", { className: "dsh-channel-field" },
+          needsAuthorization ? h("p", { className: "dsh-channel-banner" }, channelT("authorizationNeeded")) : null,
+          needsAuthorization ? h("label", { style: { display: "flex", alignItems: "center", gap: 8 } },
             h("input", {
-              type: "checkbox",
-              checked: cacheEnabled,
+              type: "checkbox", name: "channel-allow-once", checked: allowOnce,
+              onChange: (event) => setAllowOnce(event.target.checked),
+            }), channelT("allowOnceLabel")) : null,
+          canTemporaryAuthorize ? h("label", { style: { display: "flex", alignItems: "center", gap: 8 } },
+            h("input", {
+              type: "checkbox", name: "channel-temp-authorize", checked: authorizeCaller,
+              onChange: (event) => setAuthorizeCaller(event.target.checked),
+            }), channelT("authorizeCallerLabel")) : null,
+          cacheEligible ? h("label", { style: { display: "flex", alignItems: "center", gap: 8 } },
+            h("input", {
+              type: "checkbox", name: "channel-cache", checked: cacheEnabled,
               onChange: (event) => setCacheEnabled(event.target.checked),
-            }),
-            channelT("cacheEnable")),
-          cacheEnabled ? h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" } },
+            }), channelT("cacheEnable")) : null,
+          needsAuthorization ? h("p", { className: "dsh-channel-caller" }, channelT("allowOnceHelp")) : null,
+          canTemporaryAuthorize ? h("p", { className: "dsh-channel-caller" }, channelT("authorizeCallerHelp")) : null,
+          needsAuthorization && cacheEligible
+            ? h("p", { className: "dsh-channel-caller" }, channelT("cacheRequiresAuthorization")) : null,
+          showReuseLimits ? h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" } },
             h("label", { className: "dsh-channel-field" }, channelT("cacheTtlLabel"),
               h("input", {
                 className: "dsh-channel-input", type: "number", min: 1, max: 1440,
@@ -892,13 +953,13 @@ window.__ModuleLoader__.load({
                 value: cacheMaxUses, "aria-label": channelT("cacheMaxUsesLabel"),
                 onChange: (event) => setCacheMaxUses(event.target.value),
               }))) : null,
-          errors._cache ? h("div", { className: "dsh-channel-error", role: "alert" }, errors._cache) : null) : null,
+          errors._reuse ? h("div", { className: "dsh-channel-error", role: "alert" }, errors._reuse) : null) : null,
         errors._form ? h("div", { className: "dsh-channel-error", role: "alert" }, errors._form) : null,
         h("div", { className: "dsh-channel-actions" },
           h("button", { type: "button", className: "dsh-channel-button", disabled: busy, onClick: () => void cancel() }, request.cancelLabel || channelT("cancel")),
           fields.length > 0
-            ? h("button", { type: "submit", className: "dsh-channel-button dsh-channel-button-primary", disabled: busy }, busy ? channelT("submitting") : (request.submitLabel || channelT("submit")))
-            : h("button", { type: "button", className: "dsh-channel-button dsh-channel-button-primary", disabled: busy, autoFocus: true, onClick: () => void submit() }, busy ? channelT("submitting") : (request.submitLabel || channelT("close")))));
+            ? h("button", { type: "submit", className: "dsh-channel-button dsh-channel-button-primary", disabled: submitBlocked }, busy ? channelT("submitting") : (request.submitLabel || channelT("submit")))
+            : h("button", { type: "button", className: "dsh-channel-button dsh-channel-button-primary", disabled: submitBlocked, autoFocus: true, onClick: () => void submit() }, busy ? channelT("submitting") : (request.submitLabel || channelT("close")))));
 
       const resultLabel = CHANNEL_RESULT_KEYS[request.status]
         ? channelT(CHANNEL_RESULT_KEYS[request.status]) : request.status;
@@ -925,6 +986,11 @@ window.__ModuleLoader__.load({
                 h("p", { className: "dsh-channel-sub" }, callerLine))),
             h("div", { className: "dsh-channel-body" },
               h("p", { className: "dsh-channel-banner" }, channelT("callerProvidedBanner")),
+              h("p", { className: "dsh-channel-caller" }, channelT("authorizationState", {
+                state: channelT(authorization === "temporary"
+                  ? "authorizationTemporary"
+                  : (authorization === "none" ? "authorizationNone" : "authorizationWhitelist")),
+              })),
               request.description ? h("p", { className: "dsh-channel-description" }, request.description) : null,
               caller.commandLine ? h("p", { className: "dsh-channel-caller" }, h("code", null, caller.commandLine)) : null,
               (caller.cwd || caller.startedAt) ? h("p", { className: "dsh-channel-caller" },
@@ -1957,7 +2023,7 @@ window.__ModuleLoader__.load({
     exports.inject = inject;
     exports.__channelTest = {
       initialChannelValues, channelFieldError, channelLang, channelT, ChannelCard,
-      channelAnswerPayload, channelCacheOption, channelAnswerBody,
+      channelAnswerPayload, channelCacheOption, channelAuthorizationOption, channelAnswerBody,
       channelCopyText, channelPollState, channelRefreshRemaining, ChannelOverlay,
       ChannelSettings,
     };
