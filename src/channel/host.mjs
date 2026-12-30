@@ -1,4 +1,5 @@
 import { createAuditLog } from './audit.mjs'
+import { createChannelAuthorizations } from './authorizations.mjs'
 import { createBroker } from './broker.mjs'
 import { createChannelCache } from './cache.mjs'
 import { channelAuditFile, channelConfigFile } from './paths.mjs'
@@ -16,7 +17,8 @@ export function createChannelHost({
   const configFile = channelConfigFile(paths)
   const audit = createAuditLog({ file: channelAuditFile(paths), getConfig: () => config })
   const cache = createChannelCache()
-  const broker = createBroker({ getConfig: () => config, audit, cache })
+  const authorizations = createChannelAuthorizations()
+  const broker = createBroker({ getConfig: () => config, audit, cache, authorizations })
   const server = serverFactory({ paths, broker, getConfig: () => config, identityResolver })
   const routes = createChannelRoutes({
     getBroker: () => broker,
@@ -32,6 +34,8 @@ export function createChannelHost({
     getRecent: () => audit.list(),
     getCacheEntries: () => cache.list(),
     removeCacheEntry: (id) => cache.remove(id),
+    getTemporaryAuthorizations: () => authorizations.list(),
+    removeTemporaryAuthorization: (id) => authorizations.remove(id),
   })
   let started = false
   async function start() {
@@ -47,6 +51,7 @@ export function createChannelHost({
   async function dispose() {
     broker.dispose()
     cache.dispose()
+    authorizations.dispose()
     try { await server.dispose() } catch { /* 已关闭 */ }
   }
   return { start, dispose, routes, broker, getConfig: () => config }

@@ -122,6 +122,8 @@ test('非 owner 在所有通道路由都被拒绝', async () => {
     ['POST', '/dsh-tools/channel/config'],
     ['POST', '/dsh-tools/channel/answer'],
     ['POST', '/dsh-tools/channel/cancel'],
+    ['GET', '/dsh-tools/channel/temporary-authorizations'],
+    ['POST', '/dsh-tools/channel/temporary-authorizations/delete'],
   ]) {
     const result = await routes.handle(method, path, {}, { principal: { kind: 'viewer' } }, '{}')
     assert.equal(result.status, 403, `${method} ${path}`)
@@ -521,8 +523,8 @@ test('answer 路由将 cache 选项透传给 broker', async () => {
   const routes = createChannelRoutes({
     getBroker: () => ({
       state: () => ({ requests: [] }),
-      answer: (id, values, cache) => {
-        calls.push({ id, values, cache })
+      answer: (id, values, cache, decision) => {
+        calls.push({ id, values, cache, decision })
         return { ok: true }
       },
       cancel: () => ({ ok: false }),
@@ -533,9 +535,40 @@ test('answer 路由将 cache 选项透传给 broker', async () => {
   })
   const result = await routes.handle('POST', '/dsh-tools/channel/answer', {}, owner, JSON.stringify({
     id: 'r1', values: { host: 'db' }, cache: { ttlMinutes: 15, maxUses: 50 },
+    allowOnce: true, authorize: { ttlMinutes: 15, maxUses: 50 },
   }))
   assert.equal(result.status, 200)
-  assert.deepEqual(calls, [{ id: 'r1', values: { host: 'db' }, cache: { ttlMinutes: 15, maxUses: 50 } }])
+  assert.deepEqual(calls[0], {
+    id: 'r1', values: { host: 'db' }, cache: { ttlMinutes: 15, maxUses: 50 },
+    decision: { allowOnce: true, authorize: { ttlMinutes: 15, maxUses: 50 } },
+  })
   await routes.handle('POST', '/dsh-tools/channel/answer', {}, owner, JSON.stringify({ id: 'r1', values: {} }))
   assert.equal(calls[1].cache, undefined)
+})
+
+test('临时授权列表与删除路由返回元数据并保留错误语义', async () => {
+  const entries = [{
+    id: 't1', source: { user: 'u', exe: '/bin/tool', commandLine: '/bin/tool --prod' },
+    createdAt: '2026-12-30T00:00:00.000Z', expiresAt: '2026-12-30T00:15:00.000Z',
+    ttlMinutes: 15, maxUses: 50, remainingUses: 49, lastUsedAt: null,
+  }]
+  let removed = null
+  const routes = createChannelRoutes({
+    getBroker: () => ({ state: () => ({ requests: [] }) }),
+    getConfig: () => config,
+    saveConfig: async () => ({ ok: true, config }),
+    getRecent: async () => [],
+    getTemporaryAuthorizations: async () => entries,
+    removeTemporaryAuthorization: async (id) => { removed = id; return id === 't1' },
+  })
+  const listed = await routes.handle('GET', '/dsh-tools/channel/temporary-authorizations', {}, owner, '')
+  assert.equal(listed.status, 200)
+  assert.deepEqual(jsonBody(listed), { entries })
+  const deleted = await routes.handle('POST', '/dsh-tools/channel/temporary-authorizations/delete', {}, owner, JSON.stringify({ id: 't1' }))
+  assert.equal(deleted.status, 200)
+  assert.equal(removed, 't1')
+  const missing = await routes.handle('POST', '/dsh-tools/channel/temporary-authorizations/delete', {}, owner, JSON.stringify({ id: 'nope' }))
+  assert.equal(missing.status, 404)
+  const bad = await routes.handle('POST', '/dsh-tools/channel/temporary-authorizations/delete', {}, owner, '{}')
+  assert.equal(bad.status, 400)
 })

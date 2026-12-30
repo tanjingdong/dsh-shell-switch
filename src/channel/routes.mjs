@@ -8,6 +8,8 @@ export const CHANNEL_ROUTE_PATHS = [
   '/dsh-tools/channel/recent',
   '/dsh-tools/channel/cache',
   '/dsh-tools/channel/cache/delete',
+  '/dsh-tools/channel/temporary-authorizations',
+  '/dsh-tools/channel/temporary-authorizations/delete',
 ]
 
 const json = (status, payload) => ({ status, body: JSON.stringify(payload) })
@@ -60,6 +62,8 @@ function etagMatches(header, etag) {
 export function createChannelRoutes({
   getBroker, getConfig, saveConfig, getRecent,
   getCacheEntries = () => [], removeCacheEntry = () => false,
+  getTemporaryAuthorizations = () => [],
+  removeTemporaryAuthorization = () => false,
 }) {
   return {
     async handle(method, url, headers = {}, peer = null, body = '') {
@@ -83,6 +87,18 @@ export function createChannelRoutes({
             return { status: 304, body: '', etag }
           }
           return { ...json(200, payload), etag }
+        }
+        if (method === 'GET' && path === '/dsh-tools/channel/temporary-authorizations') {
+          const entries = await getTemporaryAuthorizations()
+          return json(200, { entries: Array.isArray(entries) ? entries : [] })
+        }
+        if (method === 'POST' && path === '/dsh-tools/channel/temporary-authorizations/delete') {
+          const parsed = parseBody(body)
+          if (parsed === null || typeof parsed.id !== 'string' || parsed.id === '') {
+            return json(400, { error: 'bad-temporary-authorization-delete' })
+          }
+          const removed = await removeTemporaryAuthorization(parsed.id)
+          return removed ? json(200, { ok: true }) : json(404, { error: 'not-found' })
         }
         if (method === 'GET' && path === '/dsh-tools/channel/cache') {
           const entries = await getCacheEntries()
@@ -119,7 +135,10 @@ export function createChannelRoutes({
             if (typeof parsed?.id !== 'string' || !parsed.values || typeof parsed.values !== 'object' || Array.isArray(parsed.values)) {
               return json(400, { error: 'bad-answer' })
             }
-            const result = broker.answer(parsed.id, parsed.values, parsed.cache)
+            const result = broker.answer(parsed.id, parsed.values, parsed.cache, {
+              allowOnce: parsed.allowOnce,
+              authorize: parsed.authorize,
+            })
             return result.ok ? json(200, { ok: true }) : json(400, { ok: false, error: result.error ?? 'answer-failed' })
           }
           if (typeof parsed?.id !== 'string') return json(400, { error: 'bad-cancel' })

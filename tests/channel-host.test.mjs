@@ -328,3 +328,35 @@ test('host 将缓存列表和删除路由接到缓存实例', async () => {
     await fs.rm(home, { recursive: true, force: true })
   }
 })
+
+test('空白名单请求进入队列；临时授权只在 Host 内存且 dispose 清空', async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-channel-host-auth-'))
+  const paths = { launcherDir: path.join(home, 'launcher') }
+  const host = createChannelHost({ paths, serverFactory: serverFactory(), logger: () => {} })
+  try {
+    await host.start()
+    const saved = await host.routes.handle('POST', '/dsh-tools/channel/config', {}, { principal: { kind: 'owner' } }, JSON.stringify({
+      whitelist: { enabled: true, entries: [] },
+    }))
+    assert.equal(saved.status, 200)
+    const identity = { verified: true, pid: 1, ppid: 1, user: 'u', exe: '/bin/tool', commandLine: '/bin/tool' }
+    const request = {
+      type: 'request', version: 1, title: '空名单', description: '测试临时授权', timeoutMs: 10000, fields: [], output: [],
+    }
+    const connection = { sent: [], send(message) { this.sent.push(message) }, close() {} }
+    const accepted = host.broker.accept({ identity, request, connection })
+    assert.equal(accepted.ok, true)
+    assert.equal(host.broker.state().requests[0].authorization, 'none')
+    assert.equal(host.broker.answer(accepted.id, {}, undefined, {
+      authorize: { ttlMinutes: 15, maxUses: 2 },
+    }).ok, true)
+    const listed = await host.routes.handle('GET', '/dsh-tools/channel/temporary-authorizations', {}, { principal: { kind: 'owner' } }, '')
+    assert.equal(listed.status, 200)
+    assert.equal(JSON.parse(listed.body).entries.length, 1)
+    await host.dispose()
+    const after = await host.routes.handle('GET', '/dsh-tools/channel/temporary-authorizations', {}, { principal: { kind: 'owner' } }, '')
+    assert.deepEqual(JSON.parse(after.body), { entries: [] })
+  } finally {
+    await fs.rm(home, { recursive: true, force: true })
+  }
+})
