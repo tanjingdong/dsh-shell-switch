@@ -185,6 +185,9 @@ window.__ModuleLoader__.load({
         httpError: "请求失败（HTTP {status}）",
         requestFailed: "请求失败，请重试",
         settingsConfigLoadFailed: "读取配置失败，请重试",
+        settingsConfigLoadRetry: "重试读取",
+        settingsConfigUseDefaults: "使用默认配置继续",
+        settingsConfigUsingDefaults: "当前使用默认配置；保存会覆盖原配置文件。",
         settingsSaveError: "保存失败，请重试",
         copySuccess: "已复制",
         copyFailed: "复制失败",
@@ -368,6 +371,9 @@ window.__ModuleLoader__.load({
         httpError: "Request failed (HTTP {status})",
         requestFailed: "Request failed. Please try again.",
         settingsConfigLoadFailed: "Failed to load configuration. Please try again.",
+        settingsConfigLoadRetry: "Retry",
+        settingsConfigUseDefaults: "Use defaults and continue",
+        settingsConfigUsingDefaults: "Using defaults; saving will overwrite the existing configuration file.",
         settingsSaveError: "Save failed. Please try again.",
         copySuccess: "Copied",
         copyFailed: "Copy failed",
@@ -1160,6 +1166,9 @@ window.__ModuleLoader__.load({
     function ChannelSettings() {
       const [model, setModel] = useState(channelConfigCache || defaultChannelConfig());
       const [loaded, setLoaded] = useState(channelConfigCache !== null);
+      const [loadError, setLoadError] = useState("");
+      const [configLoadFailed, setConfigLoadFailed] = useState(false);
+      const [usingDefaults, setUsingDefaults] = useState(false);
       const [recent, setRecent] = useState(channelRecentCache);
       const [recentError, setRecentError] = useState("");
       const [notice, setNotice] = useState("");
@@ -1239,7 +1248,7 @@ window.__ModuleLoader__.load({
         setAuthBusy("");
       };
 
-      if (!channelConfigCache && !channelConfigLoading) {
+      if (!channelConfigCache && !channelConfigLoading && !configLoadFailed && !usingDefaults) {
         channelConfigLoading = true;
         fetch("/dsh-tools/channel/config")
           .then((response) => (response.ok
@@ -1250,8 +1259,16 @@ window.__ModuleLoader__.load({
             channelConfigCache = next;
             setModel(next);
             setLoaded(true);
+            setUsingDefaults(false);
+            setConfigLoadFailed(false);
+            setLoadError("");
+            setNotice("");
+            setNoticeTone("");
           })
-          .catch(() => setNotice(channelT("settingsConfigLoadFailed")))
+          .catch((error) => {
+            setConfigLoadFailed(true);
+            setLoadError(String(error && error.message ? error.message : channelT("settingsConfigLoadFailed")));
+          })
           .finally(() => { channelConfigLoading = false; });
       }
       if (channelRecentCache === null && !channelRecentLoading) {
@@ -1272,6 +1289,16 @@ window.__ModuleLoader__.load({
           })
           .finally(() => { channelRecentLoading = false; });
       }
+
+      const retryConfigLoad = () => {
+        channelConfigLoading = false;
+        setConfigLoadFailed(false);
+        setUsingDefaults(false);
+        setLoadError("");
+      };
+      const continueWithDefaults = () => {
+        setUsingDefaults(true);
+      };
 
       const editModel = (updater) => {
         setNotice("");
@@ -1322,6 +1349,10 @@ window.__ModuleLoader__.load({
           } else {
             channelConfigCache = result.body.config || model;
             setModel(channelConfigCache);
+            setLoaded(true);
+            setUsingDefaults(false);
+            setConfigLoadFailed(false);
+            setLoadError("");
             setNotice(channelT("settingsSaved"));
             setNoticeTone("success");
           }
@@ -1341,6 +1372,18 @@ window.__ModuleLoader__.load({
         h("div", { className: "dsh-settings-group-head" },
           h("h2", { className: "dsh-settings-group-title", id: "dsh-shell-settings-channel-title" }, channelT("settingsTitle")),
           h("p", { className: "dsh-settings-group-desc" }, channelT("settingsChannelDesc"))),
+
+        usingDefaults
+          ? h("div", { className: "dsh-settings-alert dsh-settings-alert-warn", role: "alert" },
+            h("p", { className: "dsh-settings-help" }, channelT("settingsConfigUsingDefaults")),
+            h("button", { type: "button", className: "dsh-settings-button", style: { color: "inherit" }, onClick: retryConfigLoad }, channelT("settingsConfigLoadRetry")))
+          : loadError !== ""
+            ? h("div", { className: "dsh-settings-alert dsh-settings-alert-error", role: "alert" },
+              h("p", { className: "dsh-settings-error" }, loadError),
+              h("div", { className: "dsh-settings-actions" },
+                h("button", { type: "button", className: "dsh-settings-button", style: { color: "inherit" }, onClick: retryConfigLoad }, channelT("settingsConfigLoadRetry")),
+                h("button", { type: "button", className: "dsh-settings-button", style: { color: "inherit" }, onClick: continueWithDefaults }, channelT("settingsConfigUseDefaults"))))
+            : null,
 
         h("div", { className: "dsh-settings-card" },
           h("h3", { className: "dsh-settings-card-title" }, channelT("settingsWhitelistTitle")),
@@ -1484,10 +1527,10 @@ window.__ModuleLoader__.load({
             type: "button",
             className: "dsh-settings-button dsh-settings-button-primary",
             style: { color: "inherit" },
-            disabled: busy || !loaded,
+            disabled: busy || !(loaded || usingDefaults),
             onClick: save,
           }, channelT("settingsSave")),
-          !loaded && notice === "" ? h("p", { className: "dsh-settings-status" }, channelT("settingsLoading")) : null,
+          !loaded && !usingDefaults && loadError === "" && notice === "" ? h("p", { className: "dsh-settings-status" }, channelT("settingsLoading")) : null,
           notice !== "" ? h("p", {
             className: "dsh-settings-status",
             role: "status",

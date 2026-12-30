@@ -428,3 +428,92 @@ test('网卡读取失败时显示错误而不是“没有检测到可用的 IPv4
   assert.ok(words.some((word) => word.includes('读取网卡失败')), JSON.stringify(words.filter((w) => w.includes('网卡'))))
   assert.ok(!words.some((word) => word.includes('没有检测到可用的 IPv4 网卡')), 'a failed read must not look like an empty list')
 })
+
+test('配置读取失败后可重试读取，重试成功前禁止保存', async () => {
+  const config = sampleConfig()
+  let attempts = 0
+  const fetchImpl = async (url, init = {}) => {
+    const href = String(url)
+    const reply = (payload, status = 200) => ({
+      ok: status >= 200 && status < 300, status, json: async () => payload,
+    })
+    if (href.includes('/channel/config')) {
+      if ((init.method || 'GET') === 'POST') return reply({ config: JSON.parse(init.body) })
+      attempts += 1
+      return attempts === 1 ? reply({}, 500) : reply({ config })
+    }
+    if (href.includes('/channel/recent')) return reply({ recent: [] })
+    if (href.includes('/channel/cache')) return reply({ entries: [] })
+    if (href.includes('/health')) return reply({ health: null })
+    if (href.includes('/interfaces')) return reply({ interfaces: [] })
+    return reply({ report: {}, webhook: {}, network: {} })
+  }
+  const page = mountPage({ fetch: fetchImpl })
+  page.render()
+  await flush()
+  let tree = page.render()
+  assert.equal(attempts, 1)
+  assert.ok(texts(tree).some((word) => word.includes('读取配置失败（500）')), JSON.stringify(texts(tree)))
+  let save = findNode(tree, (node) => node.type === 'button' && texts(node).includes('保存通道设置'))
+  assert.equal(save.props.disabled, true)
+  const retry = findNode(tree, (node) => node.type === 'button' && texts(node).includes('重试读取'))
+  assert.ok(retry)
+  retry.props.onClick()
+  page.render()
+  await flush()
+  tree = page.render()
+  assert.equal(attempts, 2)
+  assert.ok(!texts(tree).some((word) => word.includes('读取配置失败')))
+  save = findNode(tree, (node) => node.type === 'button' && texts(node).includes('保存通道设置'))
+  assert.equal(save.props.disabled, false)
+})
+
+test('配置读取失败后使用默认配置继续会保留已添加条目并可保存', async () => {
+  const config = sampleConfig()
+  const recent = [{
+    id: 'r1', at: '2026-12-30T00:00:00.000Z', title: '部署', outcome: 'denied', blocked: true,
+    fieldNames: ['env'],
+    caller: { user: 'bob', exe: '/usr/bin/deploy', commandLine: '/usr/bin/deploy --prod' },
+  }]
+  let posted = null
+  const fetchImpl = async (url, init = {}) => {
+    const href = String(url)
+    const reply = (payload, status = 200) => ({
+      ok: status >= 200 && status < 300, status, json: async () => payload,
+    })
+    if (href.includes('/channel/config')) {
+      if ((init.method || 'GET') === 'POST') {
+        posted = JSON.parse(init.body)
+        return reply({ config: posted })
+      }
+      return reply({}, 500)
+    }
+    if (href.includes('/channel/recent')) return reply({ recent })
+    if (href.includes('/channel/cache')) return reply({ entries: [] })
+    if (href.includes('/health')) return reply({ health: null })
+    if (href.includes('/interfaces')) return reply({ interfaces: [] })
+    return reply({ report: {}, webhook: {}, network: {} })
+  }
+  const page = mountPage({ fetch: fetchImpl })
+  page.render()
+  await flush()
+  let tree = page.render()
+  const join = findNode(tree, (node) => node.type === 'button' && texts(node).includes('加入白名单'))
+  assert.ok(join)
+  join.props.onClick()
+  tree = page.render()
+  let save = findNode(tree, (node) => node.type === 'button' && texts(node).includes('保存通道设置'))
+  assert.equal(save.props.disabled, true)
+  const fallback = findNode(tree, (node) => node.type === 'button' && texts(node).includes('使用默认配置继续'))
+  assert.ok(fallback)
+  fallback.props.onClick()
+  tree = page.render()
+  assert.ok(texts(tree).some((word) => word.includes('当前使用默认配置')))
+  save = findNode(tree, (node) => node.type === 'button' && texts(node).includes('保存通道设置'))
+  assert.equal(save.props.disabled, false)
+  save.props.onClick()
+  await flush()
+  assert.ok(posted)
+  assert.equal(posted.whitelist.entries.length, 1)
+  assert.equal(posted.whitelist.entries[0].exe, '/usr/bin/deploy')
+})
