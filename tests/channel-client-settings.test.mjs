@@ -59,7 +59,7 @@ test('插件配置页包含安全交互通道设置分区', () => {
   })
   const row = entries.find((entry) => entry.name === 'plugins.row.config')
   const words = texts(expand(row.render({ view: 'page' })))
-  for (const expected of ['安全交互通道', '仅允许白名单', '默认超时', '新请求自动弹出卡片', '最近请求', '调用方式', '保存通道设置']) {
+  for (const expected of ['安全交互通道', '白名单外的请求需要授权', '默认超时', '新请求自动弹出卡片', '最近请求', '调用方式', '保存通道设置']) {
     assert.ok(words.some((word) => word.includes(expected)), `missing ${expected}: ${JSON.stringify(words)}`)
   }
 })
@@ -265,7 +265,7 @@ test('安全交互通道设置支持英文文案', () => {
   const tree = page.render()
   const words = texts(tree)
   for (const expected of [
-    'Secure interaction channel', 'Only allow requests from whitelisted processes',
+    'Secure interaction channel', 'Require authorization for non-whitelisted requests',
     'Default timeout (ms)', 'Max pending requests', 'Auto-open card for new requests',
     'Recent requests', 'How to call', 'Save channel settings', 'Add to whitelist',
   ]) {
