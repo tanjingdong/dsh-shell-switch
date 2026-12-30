@@ -62,6 +62,9 @@ exec "$JS_RUNTIME" "$PLUGIN_DIR/src/cli.mjs" "$@"
   }
   // 批处理保持 CRLF，错误信息用英文以便 cmd 正常显示；非 ASCII 时切换 UTF-8 代码页。
   const needsUtf8 = !isAscii(pluginDir) || !isAscii(jsRuntime) || !isAscii(sourceRoot)
+  // where 只按 PATH 查文件名；盘符/UNC 绝对路径会被它当成 path:pattern。
+  // 绝对路径直接检查文件是否存在，裸命令（如 node）才用 where 查 PATH。
+  const runtimeIsAbsolute = path.win32.isAbsolute(String(jsRuntime))
   const lines = [
     '@echo off',
     ...(needsUtf8 ? ['chcp 65001 >nul'] : []),
@@ -70,8 +73,9 @@ exec "$JS_RUNTIME" "$PLUGIN_DIR/src/cli.mjs" "$@"
     `set "DSH_MODE=${mode}"`,
     `set "JS_RUNTIME=${jsRuntime}"`,
     `set "DSH_SOURCE_ROOT=${sourceRoot}"`,
-    'where "%JS_RUNTIME%" >nul 2>nul',
-    'if errorlevel 1 (',
+    ...(runtimeIsAbsolute
+      ? ['if not exist "%JS_RUNTIME%" (']
+      : ['where "%JS_RUNTIME%" >nul 2>nul', 'if errorlevel 1 (']),
     '  echo Runtime not found: %JS_RUNTIME%',
     '  echo Re-run the installer to regenerate this launcher.',
     '  pause',

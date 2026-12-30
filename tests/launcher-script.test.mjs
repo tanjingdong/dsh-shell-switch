@@ -66,9 +66,20 @@ test('Windows 脚本为 ASCII + CRLF，且菜单时 pause', () => {
   assert.ok([...text].every((ch) => ch.charCodeAt(0) < 128))
   assert.ok(text.includes('\r\n'))
   assert.doesNotMatch(text, /chcp/)
-  assert.match(text, /where "%JS_RUNTIME%" >nul 2>nul/)
+  // where 只按 PATH 查文件名，会把盘符绝对路径当成 path:pattern；
+  // 带空格的绝对路径必须用 if exist 检查。
+  assert.doesNotMatch(text, /where "%JS_RUNTIME%"/)
+  assert.match(text, /if not exist "%JS_RUNTIME%" \(/)
   assert.match(text, /pause/i)
   assert.match(text, /ELECTRON_RUN_AS_NODE/)
+})
+
+test('Windows 裸命令运行时仍用 where 自检', () => {
+  const text = renderLauncherScript({
+    platform: 'win32', pluginDir: 'C:\\Users\\u\\dsh-shell-tools', mode: 'source',
+    jsRuntime: 'node', sourceRoot: '',
+  })
+  assert.match(text, /where "%JS_RUNTIME%" >nul 2>nul/)
 })
 
 test('Windows 中文路径切换 UTF-8 代码页且保持 CRLF', () => {
